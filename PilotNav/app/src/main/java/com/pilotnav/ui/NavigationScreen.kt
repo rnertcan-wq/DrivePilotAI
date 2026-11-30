@@ -510,9 +510,9 @@ fun NavigationScreen() {
                             val hours = duration / 3600L
                             val minutes = (duration % 3600L) / 60L
                             lastTripSummary = "Mesafe: " + String.format(Locale("tr", "TR"), "%.1f km", distance) +
-                                "\\nSüre: " + hours + " sa " + minutes + " dk" +
-                                "\\nOrtalama hız: " + String.format(Locale("tr", "TR"), "%.0f km/sa", average) +
-                                "\\nEn yüksek hız: " + String.format(Locale("tr", "TR"), "%.0f km/sa", maximum)
+                                "\nSüre: " + hours + " sa " + minutes + " dk" +
+                                "\nOrtalama hız: " + String.format(Locale("tr", "TR"), "%.0f km/sa", average) +
+                                "\nEn yüksek hız: " + String.format(Locale("tr", "TR"), "%.0f km/sa", maximum)
                         }
                         lastTripDialogOpen = true
                     },
