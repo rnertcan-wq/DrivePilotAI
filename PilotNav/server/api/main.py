@@ -156,6 +156,20 @@ async def route(payload: dict):
             raise HTTPException(status_code=503, detail=f"Routing engine unavailable: {exc}")
 
 
+@app.post("/v1/optimized_route")
+async def optimized_route(payload: dict):
+    # Valhalla keeps the first and last locations fixed and optimizes intermediate stops.
+    async with httpx.AsyncClient(timeout=60) as client:
+        try:
+            response = await client.post(f"{VALHALLA_URL}/optimized_route", json=payload)
+            response.raise_for_status()
+            return response.json()
+        except httpx.HTTPStatusError as exc:
+            raise HTTPException(status_code=exc.response.status_code, detail=exc.response.text[:500])
+        except httpx.HTTPError as exc:
+            raise HTTPException(status_code=503, detail=f"Route optimizer unavailable: {exc}")
+
+
 @app.get("/v1/search")
 async def search(q: str = Query(min_length=3, max_length=160), lat: float | None = None, lon: float | None = None):
     params: dict[str, str | float | int] = {"q": q, "limit": 8, "lang": "tr"}
