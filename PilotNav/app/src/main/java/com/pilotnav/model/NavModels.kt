@@ -13,13 +13,15 @@ enum class RoutePreference(
     val costing: String,
     val shortest: Boolean = false,
     val useTolls: Double = 0.5,
-    val useHighways: Double = 0.5
+    val useHighways: Double = 0.5,
+    val useDistance: Double? = null
 ) {
     BALANCED("Dengeli", "auto"),
     FASTEST("En hızlı", "auto", useTolls = 0.5, useHighways = 0.8),
     SHORTEST("En kısa", "auto", shortest = true),
     TOLL_FREE("Ücretli yollardan kaçın", "auto", useTolls = 0.0),
     NO_HIGHWAYS("Otoyollardan kaçın", "auto", useHighways = 0.0),
+    FUEL_SAVER("Yakıt tasarrufu", "auto", useTolls = 0.0, useHighways = 0.45, useDistance = 0.7),
     MOTORCYCLE("Motosiklet", "motorcycle"),
     TRUCK("Kamyon", "truck")
 }
