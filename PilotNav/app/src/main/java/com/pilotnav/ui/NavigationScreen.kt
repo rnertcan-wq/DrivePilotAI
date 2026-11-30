@@ -96,6 +96,7 @@ fun NavigationScreen() {
     var busy by remember { mutableStateOf(false) }
     var navigating by remember { mutableStateOf(false) }
     var reportOpen by remember { mutableStateOf(false) }
+    var reportsDialog by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("PilotNav hazır. Konumunu aç ve hedefini belirle.") }
     var nextManeuverIndex by remember { mutableIntStateOf(0) }
     var rerouting by remember { mutableStateOf(false) }
@@ -432,12 +433,13 @@ fun NavigationScreen() {
                     label = { Text("Radar " + cameras.size) }
                 )
                 FilterChip(
-                    selected = reports.isNotEmpty(),
+                    selected = reportsDialog,
                     onClick = {
                         val point = here
-                        if (point != null) scope.launch {
+                        if (point == null) status = "Yakın bildirimler için konumunu aç."
+                        else scope.launch {
                             reports = community.nearbyReports(point)
-                            status = reports.size.toString() + " aktif yol bildirimi."
+                            reportsDialog = true
                         }
                     },
                     label = { Text("Yol bildirimleri " + reports.size) }
@@ -612,6 +614,55 @@ fun NavigationScreen() {
                 }
                 Text("© OpenStreetMap contributors • MapLibre • Valhalla", color = muted, fontSize = 8.sp)
             }
+        }
+
+        if (reportsDialog) {
+            AlertDialog(
+                onDismissRequest = { reportsDialog = false },
+                title = { Text("Yakındaki yol bildirimleri") },
+                text = {
+                    if (reports.isEmpty()) {
+                        Text("Bu bölgede henüz aktif topluluk bildirimi yok.")
+                    } else {
+                        LazyColumn(Modifier.heightIn(max = 340.dp)) {
+                            items(reports, key = { it.id }) { report ->
+                                Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                                    Text(report.type.label, color = Color.White, fontWeight = FontWeight.Bold)
+                                    val remaining = ((report.expiresAtEpochSeconds - System.currentTimeMillis() / 1000L) / 60L).coerceAtLeast(0)
+                                    Text(
+                                        (if (report.isLocalOnly) "Yalnızca bu cihazda" else "Topluluk bildirimi") +
+                                            " · " + remaining + " dk kaldı · " +
+                                            report.confirmations + " doğrulama",
+                                        color = muted, fontSize = 9.sp
+                                    )
+                                    if (!report.isLocalOnly && community.isConnected) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            TextButton(onClick = {
+                                                scope.launch {
+                                                    val accepted = community.voteReport(report.id, true)
+                                                    val point = here
+                                                    if (point != null) reports = community.nearbyReports(point)
+                                                    status = if (accepted) "Bildirim doğrulandı." else "Bu bildirim için oy kullanılamadı."
+                                                }
+                                            }) { Text("DOĞRULA", color = green, fontSize = 9.sp) }
+                                            TextButton(onClick = {
+                                                scope.launch {
+                                                    val accepted = community.voteReport(report.id, false)
+                                                    val point = here
+                                                    if (point != null) reports = community.nearbyReports(point)
+                                                    status = if (accepted) "Bildirim yanlış olarak işaretlendi." else "Bu bildirim için oy kullanılamadı."
+                                                }
+                                            }) { Text("YANLIŞ", color = amber, fontSize = 9.sp) }
+                                        }
+                                    }
+                                }
+                                Divider(color = Color.White.copy(alpha = 0.08f))
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { reportsDialog = false }) { Text("Kapat") } }
+            )
         }
 
         if (reportOpen) {
