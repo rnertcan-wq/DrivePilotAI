@@ -5,7 +5,7 @@
 - [x] Remove mandatory paid API keys from the app.
 - [x] MapLibre / OpenStreetMap map rendering.
 - [x] Valhalla route engine with Turkish maneuver instructions.
-- [x] Balanced, fastest, shortest, toll-avoiding, highway-avoiding, motorcycle and truck profiles.
+- [x] Balanced, fastest, shortest, distance-biased economic, toll-avoiding, highway-avoiding, motorcycle and truck profiles.
 - [x] Multi-stop route planning and optimized stop ordering.
 - [x] Route deviation detection and recalculation.
 - [x] OSM fixed-camera lookup and proximity warnings.
@@ -18,7 +18,7 @@
 
 ## v0.4 — Vehicle intelligence
 
-- [ ] Vehicle profiles with configurable fuel use and fuel price.
+- [ ] Full vehicle profiles with fuel type, tank capacity and maintenance settings.
 - [ ] ELM327 Bluetooth OBD-II connection, live RPM/speed/coolant/fuel data and diagnostic trouble codes.
 - [ ] Driving score using safe, transparent metrics: harsh acceleration/braking, speed-limit awareness and trip smoothness.
 - [ ] Vehicle-specific route constraints such as truck height, width, weight and axle count.
