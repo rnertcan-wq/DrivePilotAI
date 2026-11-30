@@ -200,7 +200,7 @@ fun NavigationScreen() {
     val selectedRoute = routes.getOrNull(routeIndex)
 
     // Turn-by-turn guidance, radar warnings and route deviation handling.
-    LaunchedEffect(here, navigating, selectedRoute, nextManeuverIndex, cameras, reports, speedKmh, roadContext) {
+    LaunchedEffect(here, navigating, selectedRoute, nextManeuverIndex, cameras, reports, speedKmh, roadContext, trafficCells) {
         val point = here
         val route = selectedRoute
         if (!navigating || point == null || route == null) return@LaunchedEffect
@@ -258,7 +258,7 @@ fun NavigationScreen() {
             lastRerouteAt = now
             rerouting = true
             status = "Rotadan ayrıldın. Yeni rota hesaplanıyor..."
-            runCatching { navigation.routeVia(listOf(point) + viaStops.map { it.point } + listOf(destination?.point ?: return@runCatching emptyList()), routePreference, optimize = viaStops.size >= 2) }
+            runCatching { navigation.routeVia(listOf(point) + viaStops.map { it.point } + listOf(destination?.point ?: return@runCatching emptyList()), routePreference, optimize = viaStops.size >= 2, trafficCells = trafficCells) }
                 .onSuccess {
                     if (it.isNotEmpty()) {
                         routes = it
@@ -391,7 +391,7 @@ fun NavigationScreen() {
                             if (destination != null && here != null) {
                                 scope.launch {
                                     busy = true
-                                    runCatching { navigation.routeVia(listOf(here!!) + viaStops.map { it.point } + listOf(destination!!.point), option, optimize = viaStops.size >= 2) }
+                                    runCatching { navigation.routeVia(listOf(here!!) + viaStops.map { it.point } + listOf(destination!!.point), option, optimize = viaStops.size >= 2, trafficCells = trafficCells) }
                                         .onSuccess { routes = it; routeIndex = 0; status = option.title + " rota hazır." }
                                         .onFailure { status = it.message ?: "Bu rota hesaplanamadı." }
                                     busy = false
