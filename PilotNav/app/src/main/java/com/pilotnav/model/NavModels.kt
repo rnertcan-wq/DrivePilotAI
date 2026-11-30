@@ -53,7 +53,8 @@ data class RouteOption(
 data class SpeedCamera(
     val id: String,
     val point: GeoPoint,
-    val description: String = "OpenStreetMap sabit hız kamerası"
+    val description: String = "OpenStreetMap sabit hız kamerası",
+    val bearing: Double? = null
 )
 
 enum class ReportType(val apiValue: String, val label: String, val lifetimeMinutes: Int) {
