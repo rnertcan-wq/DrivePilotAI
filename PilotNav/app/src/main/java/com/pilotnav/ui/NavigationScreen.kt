@@ -286,7 +286,7 @@ private fun MapPanel(here: GeoPoint?, destination: GeoPoint?, route: List<GeoPoi
     var line by remember { mutableStateOf<Polyline?>(null) }
     val cameraMarkers = remember { mutableStateListOf<Marker>() }
 
-    AndroidView(Modifier.fillMaxSize(), factory = {
+    AndroidView(factory = {
         view.apply {
             onCreate(null)
             getMapAsync { m ->
@@ -300,7 +300,7 @@ private fun MapPanel(here: GeoPoint?, destination: GeoPoint?, route: List<GeoPoi
                 }
             }
         }
-    })
+    }, modifier = Modifier.fillMaxSize())
     DisposableEffect(view, owner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -338,7 +338,7 @@ private fun MapPanel(here: GeoPoint?, destination: GeoPoint?, route: List<GeoPoi
         val m = map ?: return@LaunchedEffect
         cameraMarkers.forEach { m.removeMarker(it) }
         cameraMarkers.clear()
-        cameras.forEach { cameraMarkers += m.addMarker(MarkerOptions().position(LatLng(camera.point.latitude, camera.point.longitude)).title("Sabit hız kamerası")) }
+        cameras.forEach { camera -> cameraMarkers += m.addMarker(MarkerOptions().position(LatLng(camera.point.latitude, camera.point.longitude)).title("Sabit hız kamerası")) }
     }
     LaunchedEffect(traffic, style) {
         val s = style ?: return@LaunchedEffect
