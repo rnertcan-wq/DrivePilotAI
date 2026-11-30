@@ -107,6 +107,13 @@ fun NavigationScreen() {
     var fuelPrice by remember { mutableFloatStateOf(preferences.getFloat("fuel_price_per_litre", 0.0f)) }
     var fuelConsumptionDraft by remember { mutableStateOf(fuelConsumption.toString()) }
     var fuelPriceDraft by remember { mutableStateOf(if (fuelPrice > 0f) fuelPrice.toString() else "") }
+    var savedParkingPoint by remember {
+        val lat = preferences.getFloat("parking_lat", Float.NaN)
+        val lon = preferences.getFloat("parking_lon", Float.NaN)
+        mutableStateOf(if (lat.isFinite() && lon.isFinite()) GeoPoint(lat.toDouble(), lon.toDouble()) else null)
+    }
+    var lastTripDialogOpen by remember { mutableStateOf(false) }
+    var lastTripSummary by remember { mutableStateOf("Henüz tamamlanan bir sürüş kaydı yok.") }
     var status by remember { mutableStateOf("PilotNav hazır. Konumunu aç ve hedefini belirle.") }
     var nextManeuverIndex by remember { mutableIntStateOf(0) }
     var rerouting by remember { mutableStateOf(false) }
@@ -454,6 +461,64 @@ fun NavigationScreen() {
                     label = { Text("Araç ayarı") }
                 )
                 FilterChip(
+                    selected = savedParkingPoint != null,
+                    onClick = {
+                        val point = here
+                        if (point == null) {
+                            status = "Park yerini kaydetmek için önce konumunu aç."
+                        } else {
+                            savedParkingPoint = point
+                            preferences.edit()
+                                .putFloat("parking_lat", point.latitude.toFloat())
+                                .putFloat("parking_lon", point.longitude.toFloat())
+                                .putLong("parking_saved_at", System.currentTimeMillis())
+                                .apply()
+                            status = "Park ettiğin konum bu cihaza kaydedildi."
+                        }
+                    },
+                    label = { Text(if (savedParkingPoint == null) "Park yerini kaydet" else "Park yerini güncelle") }
+                )
+                if (savedParkingPoint != null) {
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            if (navigating) {
+                                tts.stop()
+                                stopTrackingService()
+                                navigating = false
+                            }
+                            destination = PlaceResult("Park ettiğim yer", "Bu cihaza kaydedilen park konumu", savedParkingPoint!!)
+                            viaStops = emptyList()
+                            routes = emptyList()
+                            status = "Park yerine rota hazırlayabilirsin."
+                        },
+                        label = { Text("Park yerine git") }
+                    )
+                }
+                FilterChip(
+                    selected = false,
+                    onClick = {
+                        val trip = context.getSharedPreferences("pilotnav-background", 0)
+                        val ended = trip.getLong("last_trip_ended_at", 0L)
+                        if (ended == 0L) {
+                            lastTripSummary = "Henüz tamamlanan bir sürüş kaydı yok."
+                        } else {
+                            val distance = trip.getFloat("last_trip_distance_km", 0f)
+                            val duration = trip.getLong("last_trip_duration_seconds", 0L)
+                            val average = trip.getFloat("last_trip_average_speed", 0f)
+                            val maximum = trip.getFloat("last_trip_max_speed", 0f)
+                            val hours = duration / 3600L
+                            val minutes = (duration % 3600L) / 60L
+                            lastTripSummary = "Mesafe: " + String.format(Locale("tr", "TR"), "%.1f km", distance) +
+                                "\\nSüre: " + hours + " sa " + minutes + " dk" +
+                                "\\nOrtalama hız: " + String.format(Locale("tr", "TR"), "%.0f km/sa", average) +
+                                "\\nEn yüksek hız: " + String.format(Locale("tr", "TR"), "%.0f km/sa", maximum)
+                        }
+                        lastTripDialogOpen = true
+                    },
+                    label = { Text("Son sürüş") }
+                )
+                FilterChip(
                     selected = locationOn,
                     onClick = {
                         if (permitted) locationOn = !locationOn
@@ -611,6 +676,17 @@ fun NavigationScreen() {
                 }
                 Text("© OpenStreetMap contributors • MapLibre • Valhalla", color = muted, fontSize = 8.sp)
             }
+        }
+
+        if (lastTripDialogOpen) {
+            AlertDialog(
+                onDismissRequest = { lastTripDialogOpen = false },
+                title = { Text("Son sürüş özeti") },
+                text = { Text(lastTripSummary, color = Color.White) },
+                confirmButton = {
+                    TextButton(onClick = { lastTripDialogOpen = false }) { Text("Kapat") }
+                }
+            )
         }
 
         if (vehicleDialogOpen) {
