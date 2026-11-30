@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,6 +99,11 @@ fun NavigationScreen() {
     var navigating by remember { mutableStateOf(false) }
     var reportOpen by remember { mutableStateOf(false) }
     var reportsDialog by remember { mutableStateOf(false) }
+    var vehicleDialogOpen by remember { mutableStateOf(false) }
+    var fuelConsumption by remember { mutableFloatStateOf(preferences.getFloat("fuel_consumption_l_100", 7.0f)) }
+    var fuelPrice by remember { mutableFloatStateOf(preferences.getFloat("fuel_price_per_litre", 0.0f)) }
+    var fuelConsumptionDraft by remember { mutableStateOf(fuelConsumption.toString()) }
+    var fuelPriceDraft by remember { mutableStateOf(if (fuelPrice > 0f) fuelPrice.toString() else "") }
     var status by remember { mutableStateOf("PilotNav hazır. Konumunu aç ve hedefini belirle.") }
     var nextManeuverIndex by remember { mutableIntStateOf(0) }
     var rerouting by remember { mutableStateOf(false) }
@@ -460,6 +467,15 @@ fun NavigationScreen() {
                     label = { Text(if (offlineProgress?.isComplete == true) "Harita indirildi" else "Haritayı indir") }
                 )
                 FilterChip(
+                    selected = false,
+                    onClick = {
+                        fuelConsumptionDraft = fuelConsumption.toString()
+                        fuelPriceDraft = if (fuelPrice > 0f) fuelPrice.toString() else ""
+                        vehicleDialogOpen = true
+                    },
+                    label = { Text("Araç ayarı") }
+                )
+                FilterChip(
                     selected = locationOn,
                     onClick = {
                         if (permitted) locationOn = !locationOn
@@ -490,10 +506,14 @@ fun NavigationScreen() {
                 }
 
                 if (selectedRoute != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    val estimatedFuelLitres = selectedRoute.distanceMeters / 1000.0 * fuelConsumption.toDouble() / 100.0
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Metric("MESAFE", distanceText(selectedRoute.distanceMeters))
                         Metric("SÜRE", durationText(selectedRoute.travelTimeSeconds))
-                        Metric("YAKIT", String.format(Locale("tr", "TR"), "%.1f L*", selectedRoute.distanceMeters / 1000.0 * 7.0 / 100.0))
+                        Metric("YAKIT", String.format(Locale("tr", "TR"), "%.1f L", estimatedFuelLitres))
+                        if (fuelPrice > 0f) {
+                            Metric("TAHMİNİ TUTAR", String.format(Locale("tr", "TR"), "%.0f TL", estimatedFuelLitres * fuelPrice))
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                         RouteTag(if (selectedRoute.hasToll) "Ücretli yol" else "Ücretsiz", if (selectedRoute.hasToll) amber else green)
@@ -518,7 +538,7 @@ fun NavigationScreen() {
                             }
                         }
                     }
-                    Text("*7 L/100 km varsayılan tüketimle yaklaşık hesap.", color = muted, fontSize = 8.sp)
+                    Text(fuelConsumption.toString() + " L/100 km araç tüketimiyle yaklaşık hesap. Yakıt fiyatı: " + if (fuelPrice > 0f) String.format(Locale("tr", "TR"), "%.2f TL/L", fuelPrice) else "ayarlanmadı", color = muted, fontSize = 8.sp)
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -614,6 +634,48 @@ fun NavigationScreen() {
                 }
                 Text("© OpenStreetMap contributors • MapLibre • Valhalla", color = muted, fontSize = 8.sp)
             }
+        }
+
+        if (vehicleDialogOpen) {
+            AlertDialog(
+                onDismissRequest = { vehicleDialogOpen = false },
+                title = { Text("Araç ve yakıt ayarları") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = fuelConsumptionDraft,
+                            onValueChange = { fuelConsumptionDraft = it },
+                            label = { Text("Ortalama tüketim (L/100 km)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        OutlinedTextField(
+                            value = fuelPriceDraft,
+                            onValueChange = { fuelPriceDraft = it },
+                            label = { Text("Yakıt fiyatı (TL/L)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        Text("Rota maliyeti, girdiğin araç tüketimi ve yakıt fiyatıyla tahmin edilir. Gerçek tüketim trafik, yük ve sürüşe göre değişir.", color = muted, fontSize = 10.sp)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val consumption = fuelConsumptionDraft.replace(",", ".").toFloatOrNull()
+                        val price = fuelPriceDraft.replace(",", ".").toFloatOrNull()
+                        if (consumption != null && consumption in 1f..50f) {
+                            fuelConsumption = consumption
+                            preferences.edit().putFloat("fuel_consumption_l_100", consumption).apply()
+                        }
+                        if (price != null && price in 0f..500f) {
+                            fuelPrice = price
+                            preferences.edit().putFloat("fuel_price_per_litre", price).apply()
+                        }
+                        vehicleDialogOpen = false
+                    }) { Text("Kaydet") }
+                },
+                dismissButton = { TextButton(onClick = { vehicleDialogOpen = false }) { Text("İptal") } }
+            )
         }
 
         if (reportsDialog) {
