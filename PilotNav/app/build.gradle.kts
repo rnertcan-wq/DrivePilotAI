@@ -3,9 +3,15 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
-val tomTomKey = providers.gradleProperty("TOMTOM_API_KEY")
-    .orElse(providers.environmentVariable("TOMTOM_API_KEY"))
-    .getOrElse("")
+
+val localProperties = java.util.Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val tomTomKey = providers.gradleProperty("TOMTOM_API_KEY").orNull
+    ?: providers.environmentVariable("TOMTOM_API_KEY").orNull
+    ?: localProperties.getProperty("TOMTOM_API_KEY").orEmpty()
+
 android {
     namespace = "com.pilotnav"
     compileSdk = 36
