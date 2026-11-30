@@ -85,10 +85,21 @@ class NavigationRepository {
         from: GeoPoint,
         to: GeoPoint,
         preference: RoutePreference
+    ): List<RouteOption> = routeVia(listOf(from, to), preference, optimize = false)
+
+    suspend fun routeVia(
+        locations: List<GeoPoint>,
+        preference: RoutePreference,
+        optimize: Boolean
     ): List<RouteOption> = withContext(Dispatchers.IO) {
-        val locations = JSONArray()
-            .put(JSONObject().put("lat", from.latitude).put("lon", from.longitude).put("type", "break"))
-            .put(JSONObject().put("lat", to.latitude).put("lon", to.longitude).put("type", "break"))
+        require(locations.size >= 2) { "En az başlangıç ve varış noktası gerekli." }
+        val locationArray = JSONArray()
+        locations.forEachIndexed { index, point ->
+            locationArray.put(
+                JSONObject().put("lat", point.latitude).put("lon", point.longitude)
+                    .put("type", if (index == 0 || index == locations.lastIndex) "break" else "break")
+            )
+        }
 
         val costingOptions = JSONObject()
         val profileOptions = JSONObject()
@@ -101,16 +112,18 @@ class NavigationRepository {
         costingOptions.put(preference.costing, profileOptions)
 
         val payload = JSONObject()
-            .put("locations", locations)
+            .put("locations", locationArray)
             .put("costing", preference.costing)
             .put("costing_options", costingOptions)
             .put("units", "kilometers")
             .put("language", "tr-TR")
             .put("directions_type", "instructions")
-            .put("alternates", 2)
             .put("turn_lanes", true)
+        val useOptimizer = optimize && locations.size >= 4 && preference.costing == "auto"
+        if (!useOptimizer && locations.size == 2) payload.put("alternates", 2)
 
-        val endpoint = BuildConfig.ROUTING_BASE_URL.trimEnd('/') + "/route"
+        val endpointName = if (useOptimizer) "optimized_route" else "route"
+        val endpoint = BuildConfig.ROUTING_BASE_URL.trimEnd('/') + "/" + endpointName
         val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
         val request = Request.Builder().url(endpoint).post(body)
             .header("User-Agent", "PilotNav/0.2 Android navigation")
