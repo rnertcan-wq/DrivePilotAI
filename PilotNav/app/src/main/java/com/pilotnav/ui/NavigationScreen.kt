@@ -50,6 +50,8 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -108,8 +110,7 @@ fun NavigationScreen() {
     var nextManeuverIndex by remember { mutableIntStateOf(0) }
     var rerouting by remember { mutableStateOf(false) }
     var lastRerouteAt by remember { mutableLongStateOf(0L) }
-    var lastSpeedAlertAt by remember { mutableLongStateOf(0L) }
-    val warnedIds = remember { mutableSetOf<String>() }
+    var pendingSessionJson by remember { mutableStateOf<String?>(null) }
 
     val tts = remember { TextToSpeech(context, null) }
     DisposableEffect(tts) { onDispose { tts.shutdown() } }
@@ -138,9 +139,10 @@ fun NavigationScreen() {
         if (permitted) locationOn = true else status = "Konum izni verilmedi."
     }
 
-    val startTrackingService = {
+    val startTrackingService: (String?) -> Unit = { sessionJson ->
         val intent = Intent(context, NavigationTrackingService::class.java)
             .setAction(NavigationTrackingService.ACTION_START)
+            .putExtra(NavigationTrackingService.EXTRA_SESSION, sessionJson)
         ContextCompat.startForegroundService(context, intent)
     }
     val stopTrackingService = {
@@ -152,7 +154,7 @@ fun NavigationScreen() {
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        startTrackingService()
+        startTrackingService(pendingSessionJson)
         if (!granted) status = "Bildirim izni verilmedi. Android yine de sürüş hizmetini sistem görevlerinde gösterebilir."
     }
 
@@ -219,51 +221,13 @@ fun NavigationScreen() {
         val route = selectedRoute
         if (!navigating || point == null || route == null) return@LaunchedEffect
 
-        val limit = roadContext?.speedLimitKmh
-        val nowForSpeed = System.currentTimeMillis()
-        if (limit != null && speedKmh > limit + 5 && nowForSpeed - lastSpeedAlertAt > 20_000L) {
-            lastSpeedAlertAt = nowForSpeed
-            speakTurkish(tts, "Dikkat. Bu yolda kayıtlı hız sınırı " + limit + " kilometre.")
-        }
-
         val nextManeuver = route.maneuvers.getOrNull(nextManeuverIndex)
         if (nextManeuver != null) {
             val shapeIndex = nextManeuver.beginShapeIndex.coerceIn(0, route.points.lastIndex)
             val maneuverPoint = route.points[shapeIndex]
             if (distanceMeters(point, maneuverPoint) <= 240.0) {
-                speakTurkish(tts, nextManeuver.verbalInstruction)
                 nextManeuverIndex += 1
             }
-        }
-
-        val camera = cameras.firstOrNull { item ->
-            val key = "camera:" + item.id
-            val close = distanceMeters(point, item.point) <= 750.0
-            close && key !in warnedIds
-        }
-        if (camera != null) {
-            warnedIds += "camera:" + camera.id
-            speakTurkish(tts, "Dikkat. Yaklaşan sabit hız kamerası.")
-        }
-
-        val report = reports.firstOrNull { item ->
-            val key = "report:" + item.id
-            val close = distanceMeters(point, item.point) <= 650.0
-            val directionMatches = item.bearing == null || angularDifference(heading.toDouble(), item.bearing) <= 80.0
-            close && directionMatches && key !in warnedIds &&
-                (item.type == ReportType.MOBILE_RADAR || item.type == ReportType.POLICE ||
-                    item.type == ReportType.ACCIDENT || item.type == ReportType.ROAD_CLOSURE)
-        }
-        if (report != null) {
-            warnedIds += "report:" + report.id
-            val message = when (report.type) {
-                ReportType.MOBILE_RADAR -> "Topluluk bildirimi. İleride mobil radar var."
-                ReportType.POLICE -> "Topluluk bildirimi. İleride polis kontrolü var."
-                ReportType.ACCIDENT -> "Dikkat. İleride kaza bildirimi var."
-                ReportType.ROAD_CLOSURE -> "Dikkat. İleride yol kapalı bildirimi var."
-                else -> "İleride yol bildirimi var."
-            }
-            speakTurkish(tts, message)
         }
 
         val routeDistance = distanceToRouteMeters(point, route.points)
@@ -604,14 +568,13 @@ fun NavigationScreen() {
                                 navigating = !navigating
                                 if (navigating) {
                                     nextManeuverIndex = 0
-                                    warnedIds.clear()
-                                    speakTurkish(tts, "Navigasyon başladı.")
+                                    pendingSessionJson = selectedRoute?.let { buildBackgroundSessionJson(it, cameras, reports, roadContext?.speedLimitKmh) }
                                     if (Build.VERSION.SDK_INT >= 33 &&
                                         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                                     ) {
                                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     } else {
-                                        startTrackingService()
+                                        startTrackingService(pendingSessionJson)
                                     }
                                     status = "Sesli yönlendirme, radar uyarıları ve arka plan konum takibi etkin."
                                 } else {
@@ -925,6 +888,59 @@ private fun MapPanel(
             )
         }
     }
+}
+
+
+private fun buildBackgroundSessionJson(
+    route: RouteOption,
+    cameras: List<SpeedCamera>,
+    reports: List<CommunityReport>,
+    speedLimitKmh: Int?
+): String {
+    val points = JSONArray()
+    route.points.forEach { point ->
+        points.put(JSONObject().put("lat", point.latitude).put("lon", point.longitude))
+    }
+    val maneuvers = JSONArray()
+    route.maneuvers.forEach { maneuver ->
+        val point = route.points.getOrNull(maneuver.beginShapeIndex) ?: return@forEach
+        maneuvers.put(
+            JSONObject()
+                .put("instruction", maneuver.verbalInstruction.ifBlank { maneuver.instruction })
+                .put("lat", point.latitude)
+                .put("lon", point.longitude)
+        )
+    }
+    val cameraArray = JSONArray()
+    cameras.forEach { camera ->
+        cameraArray.put(
+            JSONObject()
+                .put("id", camera.id)
+                .put("type", "camera")
+                .put("lat", camera.point.latitude)
+                .put("lon", camera.point.longitude)
+                .put("bearing", JSONObject.NULL)
+        )
+    }
+    val now = System.currentTimeMillis() / 1000L
+    val reportArray = JSONArray()
+    reports.filter { it.expiresAtEpochSeconds > now }.forEach { report ->
+        reportArray.put(
+            JSONObject()
+                .put("id", report.id)
+                .put("type", report.type.apiValue)
+                .put("lat", report.point.latitude)
+                .put("lon", report.point.longitude)
+                .put("bearing", report.bearing ?: JSONObject.NULL)
+        )
+    }
+    return JSONObject()
+        .put("points", points)
+        .put("maneuvers", maneuvers)
+        .put("cameras", cameraArray)
+        .put("reports", reportArray)
+        .put("speed_limit", speedLimitKmh ?: JSONObject.NULL)
+        .toString()
 }
 
 private fun speakTurkish(tts: TextToSpeech, text: String) {
