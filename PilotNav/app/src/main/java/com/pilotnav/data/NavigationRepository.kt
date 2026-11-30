@@ -293,7 +293,7 @@ class NavigationRepository {
         }
         val tags = nearest?.optJSONObject("tags") ?: return@withContext null
         val rawLimit = tags.optString("maxspeed")
-        val number = Regex("[0-9]+(?:\\\\.[0-9]+)?").find(rawLimit)?.value?.toDoubleOrNull()
+        val number = Regex("[0-9]+(?:\\.[0-9]+)?").find(rawLimit)?.value?.toDoubleOrNull()
         val speedLimit = number?.let {
             (if (rawLimit.contains("mph", ignoreCase = true)) it * 1.60934 else it).toInt()
         }?.takeIf { it in 10..200 }
