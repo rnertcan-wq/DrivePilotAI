@@ -10,9 +10,14 @@ val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { input -> load(input) }
 }
-val tomTomKey = providers.gradleProperty("TOMTOM_API_KEY").orNull
-    ?: providers.environmentVariable("TOMTOM_API_KEY").orNull
-    ?: localProperties.getProperty("TOMTOM_API_KEY").orEmpty()
+fun setting(name: String, fallback: String): String =
+    providers.gradleProperty(name).orNull
+        ?: providers.environmentVariable(name).orNull
+        ?: localProperties.getProperty(name)
+        ?: fallback
+
+val routingBaseUrl = setting("PILOTNAV_ROUTING_URL", "https://valhalla1.openstreetmap.de").trimEnd('/')
+val communityBaseUrl = setting("PILOTNAV_API_BASE_URL", "").trimEnd('/')
 
 android {
     namespace = "com.pilotnav"
@@ -21,9 +26,10 @@ android {
         applicationId = "com.pilotnav"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
-        buildConfigField("String", "TOMTOM_API_KEY", "\"$tomTomKey\"")
+        versionCode = 2
+        versionName = "0.2.0"
+        buildConfigField("String", "ROUTING_BASE_URL", "\"$routingBaseUrl\"")
+        buildConfigField("String", "PILOTNAV_API_BASE_URL", "\"$communityBaseUrl\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
