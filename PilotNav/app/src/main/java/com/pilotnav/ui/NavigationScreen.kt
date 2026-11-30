@@ -284,6 +284,8 @@ fun NavigationScreen() {
             here = here,
             destination = destination?.point,
             viaStops = viaStops.map { it.point },
+            heading = heading.toDouble(),
+            navigating = navigating,
             route = selectedRoute?.points.orEmpty(),
             cameras = cameras,
             reports = reports,
@@ -675,6 +677,8 @@ private fun MapPanel(
     here: GeoPoint?,
     destination: GeoPoint?,
     viaStops: List<GeoPoint>,
+    heading: Double,
+    navigating: Boolean,
     route: List<GeoPoint>,
     cameras: List<SpeedCamera>,
     reports: List<CommunityReport>,
@@ -726,13 +730,19 @@ private fun MapPanel(
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(here, map) {
+    LaunchedEffect(here, map, heading, navigating) {
         val ready = map ?: return@LaunchedEffect
         val point = here ?: return@LaunchedEffect
         val ll = LatLng(point.latitude, point.longitude)
         currentMarker?.let { ready.removeMarker(it) }
         currentMarker = ready.addMarker(MarkerOptions().position(ll).title("Konumum"))
-        ready.animateCamera(CameraUpdateFactory.newLatLngZoom(ll, 15.0))
+        val camera = org.maplibre.android.camera.CameraPosition.Builder()
+            .target(ll)
+            .zoom(if (navigating) 17.0 else 15.0)
+            .bearing(if (navigating) heading else 0.0)
+            .tilt(if (navigating) 48.0 else 0.0)
+            .build()
+        ready.animateCamera(CameraUpdateFactory.newCameraPosition(camera))
     }
 
     LaunchedEffect(destination, map) {
