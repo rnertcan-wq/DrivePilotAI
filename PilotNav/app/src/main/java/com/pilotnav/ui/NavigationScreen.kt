@@ -79,6 +79,8 @@ fun NavigationScreen() {
     var query by remember { mutableStateOf("") }
     var places by remember { mutableStateOf<List<PlaceResult>>(emptyList()) }
     var destination by remember { mutableStateOf<PlaceResult?>(null) }
+    var viaStops by remember { mutableStateOf<List<PlaceResult>>(emptyList()) }
+    var addingStop by remember { mutableStateOf(false) }
     var routes by remember { mutableStateOf<List<RouteOption>>(emptyList()) }
     var routeIndex by remember { mutableIntStateOf(0) }
     var routePreference by remember { mutableStateOf(RoutePreference.BALANCED) }
@@ -241,7 +243,7 @@ fun NavigationScreen() {
             lastRerouteAt = now
             rerouting = true
             status = "Rotadan ayrıldın. Yeni rota hesaplanıyor..."
-            runCatching { navigation.route(point, destination?.point ?: return@runCatching emptyList(), routePreference) }
+            runCatching { navigation.routeVia(listOf(point) + viaStops.map { it.point } + listOf(destination?.point ?: return@runCatching emptyList()), routePreference, optimize = viaStops.size >= 2) }
                 .onSuccess {
                     if (it.isNotEmpty()) {
                         routes = it
@@ -260,6 +262,7 @@ fun NavigationScreen() {
         MapPanel(
             here = here,
             destination = destination?.point,
+            viaStops = viaStops.map { it.point },
             route = selectedRoute?.points.orEmpty(),
             cameras = cameras,
             reports = reports,
@@ -319,16 +322,38 @@ fun NavigationScreen() {
                             }
                         }
                     )
+                    if (destination != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Ara durak: " + viaStops.size, color = muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            TextButton(onClick = {
+                                addingStop = true
+                                query = ""
+                                places = emptyList()
+                                status = "Ara durak aramak için adres yaz."
+                            }) { Text("DURAK EKLE", color = blue, fontSize = 9.sp) }
+                            if (viaStops.isNotEmpty()) TextButton(onClick = { viaStops = emptyList(); routes = emptyList() }) {
+                                Text("TEMİZLE", color = amber, fontSize = 9.sp)
+                            }
+                        }
+                    }
                     if (places.isNotEmpty()) {
                         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 145.dp)) {
                             items(places) { place ->
                                 TextButton(onClick = {
-                                    destination = place
-                                    query = place.name
+                                    if (addingStop) {
+                                        viaStops = viaStops + place
+                                        addingStop = false
+                                        query = ""
+                                        status = place.name + " ara durak olarak eklendi."
+                                    } else {
+                                        destination = place
+                                        viaStops = emptyList()
+                                        query = place.name
+                                        status = place.address
+                                    }
                                     places = emptyList()
                                     routes = emptyList()
                                     navigating = false
-                                    status = place.address
                                 }, modifier = Modifier.fillMaxWidth()) {
                                     Column(Modifier.fillMaxWidth()) {
                                         Text(place.name, color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -351,7 +376,7 @@ fun NavigationScreen() {
                             if (destination != null && here != null) {
                                 scope.launch {
                                     busy = true
-                                    runCatching { navigation.route(here!!, destination!!.point, option) }
+                                    runCatching { navigation.routeVia(listOf(here!!) + viaStops.map { it.point } + listOf(destination!!.point), option, optimize = viaStops.size >= 2) }
                                         .onSuccess { routes = it; routeIndex = 0; status = option.title + " rota hazır." }
                                         .onFailure { status = it.message ?: "Bu rota hesaplanamadı." }
                                     busy = false
@@ -503,7 +528,7 @@ fun NavigationScreen() {
                             else scope.launch {
                                 busy = true
                                 status = "Valhalla rota motoru hesaplıyor..."
-                                runCatching { navigation.route(start, end, routePreference) }
+                                runCatching { navigation.routeVia(listOf(start) + viaStops.map { it.point } + listOf(end), routePreference, optimize = viaStops.size >= 2) }
                                     .onSuccess {
                                         routes = it
                                         routeIndex = 0
@@ -615,6 +640,7 @@ private fun RouteTag(text: String, color: Color) {
 private fun MapPanel(
     here: GeoPoint?,
     destination: GeoPoint?,
+    viaStops: List<GeoPoint>,
     route: List<GeoPoint>,
     cameras: List<SpeedCamera>,
     reports: List<CommunityReport>,
@@ -680,6 +706,16 @@ private fun MapPanel(
         destination?.let {
             destinationMarker = ready.addMarker(MarkerOptions()
                 .position(LatLng(it.latitude, it.longitude)).title("Varış noktası"))
+        }
+    }
+
+    LaunchedEffect(viaStops, map) {
+        val ready = map ?: return@LaunchedEffect
+        viaMarkers.forEach { ready.removeMarker(it) }
+        viaMarkers.clear()
+        viaStops.forEachIndexed { index, point ->
+            viaMarkers += ready.addMarker(MarkerOptions().position(LatLng(point.latitude, point.longitude))
+                .title("Ara durak " + (index + 1)))
         }
     }
 
