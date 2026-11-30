@@ -54,11 +54,11 @@ class CommunityApiTests(unittest.TestCase):
             "traffic-device-0002",
             "traffic-device-0003",
         ]
-        for client_id in samples[:2]:
+        for client_id, speed in zip(samples[:2], (24, 27)):
             main.add_traffic_sample(main.TrafficSample(
                 lat=38.4123,
                 lon=27.1234,
-                speed_kmh=24,
+                speed_kmh=speed,
                 bearing=90,
                 client_id=client_id,
             ))
@@ -69,7 +69,7 @@ class CommunityApiTests(unittest.TestCase):
         main.add_traffic_sample(main.TrafficSample(
             lat=38.4123,
             lon=27.1234,
-            speed_kmh=27,
+            speed_kmh=33,
             bearing=90,
             client_id=samples[2],
         ))
@@ -77,7 +77,7 @@ class CommunityApiTests(unittest.TestCase):
 
         self.assertEqual(1, len(visible["segments"]))
         self.assertEqual(3, visible["segments"][0]["device_count"])
-        self.assertEqual(25.5, visible["segments"][0]["median_speed_kmh"])
+        self.assertEqual(27.0, visible["segments"][0]["median_speed_kmh"])
 
     def test_traffic_storage_uses_rounded_location_cells(self):
         main.add_traffic_sample(main.TrafficSample(
