@@ -15,17 +15,20 @@ PilotNav is a keyless, privacy-first navigation and road-intelligence app. The A
 - OSM speed-limit and road-surface context when the data exists; speed-limit alerts are never invented when the tag is missing.
 - Mobile radar, police, accident, roadwork, hazard, pothole and road-closure reports. Without the community server, reports are saved locally on the device.
 - Optional anonymous traffic contribution. Server aggregation is hidden until at least three different devices report the same approximate road cell.
-- Android foreground location service and persistent driving notification.
+- Android foreground location service with background Turkish turn-by-turn voice, speed-limit, fixed-camera and community-alert warnings.
+- Automatic session refresh as new road reports and camera data arrive; route changes reset guidance progress safely.
+- Last-trip summary (distance, duration, average and maximum speed) stored locally.
+- Save the parked-car location and navigate back to it later.
 - User-started offline map download around the current location.
 
 ## Important limitations
 
-- Offline map tiles are downloaded, but offline route calculation is not implemented yet. Route search and turn-by-turn routing still require a network connection.
+- Offline map tiles can be downloaded for a small area, but offline route calculation is not implemented yet. Search, routing, and fresh road data still require a network connection.
 - The economic route profile is distance-biased; fuel use is still an estimate based on the driver's configured L/100 km and manually entered fuel price.
 - The public Valhalla, Photon and Overpass instances are keyless community services, not guaranteed production infrastructure. Use the self-hosted server for reliable routing and community features.
-- The community traffic layer is not a nationwide feed. It only becomes visible where enough PilotNav users contribute recent samples. It must show unknown where coverage is insufficient.
+- The community traffic layer is not a nationwide feed and is not pre-populated with Google Maps traffic. It only becomes visible where at least three different PilotNav devices contribute recent samples. Traffic uploads are opt-in and coordinates are quantized on-device to roughly 100 m cells.
 - OSM speed cameras and speed limits may be missing or outdated. Never treat them as guaranteed enforcement data.
-- Background location tracking runs through a foreground service. If the app process is force-stopped, Android may stop the service; continuous voice guidance after the UI is killed still needs a dedicated navigation-service phase.
+- Background voice guidance and proximity alerts run in the location foreground service using the last downloaded route/session. If the app is force-stopped, Android stops the service. Automatic background rerouting is not available after the UI process is gone; reopen PilotNav to calculate a new route.
 
 ## Build
 
