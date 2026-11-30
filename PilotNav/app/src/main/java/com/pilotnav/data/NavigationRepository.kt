@@ -90,7 +90,8 @@ class NavigationRepository {
     suspend fun routeVia(
         locations: List<GeoPoint>,
         preference: RoutePreference,
-        optimize: Boolean
+        optimize: Boolean,
+        trafficCells: List<TrafficCell> = emptyList()
     ): List<RouteOption> = withContext(Dispatchers.IO) {
         require(locations.size >= 2) { "En az başlangıç ve varış noktası gerekli." }
         val locationArray = JSONArray()
@@ -121,6 +122,19 @@ class NavigationRepository {
             .put("turn_lanes", true)
         val useOptimizer = optimize && locations.size >= 4 && preference.costing == "auto"
         if (!useOptimizer && locations.size == 2) payload.put("alternates", 2)
+        if (!useOptimizer && trafficCells.isNotEmpty()) {
+            val factors = JSONArray()
+            trafficCells.filter { it.deviceCount >= 3 && it.freshestSampleSeconds <= 480 }.forEach { cell ->
+                val factor = when {
+                    cell.medianSpeedKmh < 15.0 -> 2.4
+                    cell.medianSpeedKmh < 25.0 -> 1.8
+                    cell.medianSpeedKmh < 40.0 -> 1.3
+                    else -> 1.0
+                }
+                if (factor > 1.0) factors.put(trafficFactorFeature(cell, factor))
+            }
+            if (factors.length() > 0) payload.put("linear_cost_factors", factors)
+        }
 
         val endpointName = if (useOptimizer) "optimized_route" else "route"
         val endpoint = BuildConfig.ROUTING_BASE_URL.trimEnd('/') + "/" + endpointName
@@ -143,6 +157,38 @@ class NavigationRepository {
             throw IOException(message)
         }
         trips.mapNotNull { parseTrip(it, preference) }
+    }
+
+
+    private fun trafficFactorFeature(cell: TrafficCell, factor: Double): JSONObject {
+        val earthRadius = 6_371_000.0
+        val halfSegmentMeters = 65.0
+        val centerLat = Math.toRadians(cell.point.latitude)
+        val centerLon = Math.toRadians(cell.point.longitude)
+        val bearing = Math.toRadians(cell.bearing.toDouble())
+
+        fun destinationPoint(direction: Double): Pair<Double, Double> {
+            val angular = halfSegmentMeters / earthRadius
+            val lat = Math.asin(
+                Math.sin(centerLat) * Math.cos(angular) +
+                    Math.cos(centerLat) * Math.sin(angular) * Math.cos(direction)
+            )
+            val lon = centerLon + Math.atan2(
+                Math.sin(direction) * Math.sin(angular) * Math.cos(centerLat),
+                Math.cos(angular) - Math.sin(centerLat) * Math.sin(lat)
+            )
+            return Pair(Math.toDegrees(lat), Math.toDegrees(lon))
+        }
+
+        val start = destinationPoint(bearing + Math.PI)
+        val end = destinationPoint(bearing)
+        val coordinates = JSONArray()
+            .put(JSONArray().put(start.second).put(start.first))
+            .put(JSONArray().put(end.second).put(end.first))
+        return JSONObject()
+            .put("type", "Feature")
+            .put("geometry", JSONObject().put("type", "LineString").put("coordinates", coordinates))
+            .put("properties", JSONObject().put("factor", factor))
     }
 
     private fun parseTrip(trip: JSONObject, preference: RoutePreference): RouteOption? {
