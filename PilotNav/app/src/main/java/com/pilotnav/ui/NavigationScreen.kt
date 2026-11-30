@@ -495,6 +495,7 @@ fun NavigationScreen() {
                         RouteTag(if (selectedRoute.hasToll) "Ücretli yol" else "Ücretsiz", if (selectedRoute.hasToll) amber else green)
                         if (selectedRoute.hasHighway) RouteTag("Otoyol", blue)
                         if (selectedRoute.hasFerry) RouteTag("Feribot", amber)
+                        if (selectedRoute.trafficAdjusted) RouteTag("Topluluk trafiği", green)
                         roadContext?.surface?.let { RouteTag(it, muted) }
                         Text(selectedRoute.provider, color = muted, fontSize = 8.sp)
                     }
