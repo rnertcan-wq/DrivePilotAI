@@ -1,13 +1,4 @@
 #!/usr/bin/env sh
 set -e
-VERSION=8.13
-BASE="$HOME/.gradle/pilotnav-gradle"
-if [ -n "$GRADLE_USER_HOME" ]; then BASE="$GRADLE_USER_HOME/pilotnav-gradle"; fi
-DIST="$BASE/gradle-$VERSION"
-if [ ! -x "$DIST/bin/gradle" ]; then
-    mkdir -p "$BASE"
-    ZIP="$BASE/gradle-$VERSION-bin.zip"
-    curl -fsSL "https://services.gradle.org/distributions/gradle-$VERSION-bin.zip" -o "$ZIP"
-    unzip -q -o "$ZIP" -d "$BASE"
-fi
-exec "$DIST/bin/gradle" "$@"
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+exec "$SCRIPT_DIR/../gradlew" -p "$SCRIPT_DIR" "$@"
