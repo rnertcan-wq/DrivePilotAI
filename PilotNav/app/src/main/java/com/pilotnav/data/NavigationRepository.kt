@@ -331,8 +331,11 @@ class NavigationRepository {
                 if (!lat.isFinite() || !lon.isFinite()) continue
                 val tags = item.optJSONObject("tags") ?: JSONObject()
                 val direction = tags.optString("camera:direction").takeIf { it.isNotBlank() }
+                val directionDegrees = direction?.let {
+                    Regex("[0-9]+(?:\\.[0-9]+)?").find(it)?.value?.toDoubleOrNull()
+                }?.takeIf { it in 0.0..360.0 }
                 val description = direction?.let { "Sabit hız kamerası • yön: $it" } ?: "OSM sabit hız kamerası"
-                add(SpeedCamera(item.optString("id"), GeoPoint(lat, lon), description))
+                add(SpeedCamera(item.optString("id"), GeoPoint(lat, lon), description, directionDegrees))
             }
         }.distinctBy { it.id }
     }
