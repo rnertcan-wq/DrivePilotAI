@@ -10,6 +10,7 @@ PilotNav is a keyless, privacy-first navigation and road-intelligence app. The A
 - Route profiles: balanced, fastest, shortest, toll-avoiding, highway-avoiding, motorcycle and truck.
 - Multi-stop route planning; Valhalla optimizes stop order when there are at least two intermediate stops on the auto profile.
 - Automatic route recalculation after a significant deviation.
+- Configurable vehicle fuel consumption and manual fuel price with estimated trip litres and cost.
 - Fixed speed-camera markers from OSM and proximity voice warnings.
 - OSM speed-limit and road-surface context when the data exists; speed-limit alerts are never invented when the tag is missing.
 - Mobile radar, police, accident, roadwork, hazard, pothole and road-closure reports. Without the community server, reports are saved locally on the device.
@@ -20,6 +21,7 @@ PilotNav is a keyless, privacy-first navigation and road-intelligence app. The A
 ## Important limitations
 
 - Offline map tiles are downloaded, but offline route calculation is not implemented yet. Route search and turn-by-turn routing still require a network connection.
+- The economic route profile is distance-biased; fuel use is still an estimate based on the driver's configured L/100 km and manually entered fuel price.
 - The public Valhalla, Photon and Overpass instances are keyless community services, not guaranteed production infrastructure. Use the self-hosted server for reliable routing and community features.
 - The community traffic layer is not a nationwide feed. It only becomes visible where enough PilotNav users contribute recent samples. It must show unknown where coverage is insufficient.
 - OSM speed cameras and speed limits may be missing or outdated. Never treat them as guaranteed enforcement data.
