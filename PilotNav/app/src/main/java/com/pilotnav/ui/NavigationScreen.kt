@@ -135,6 +135,12 @@ fun NavigationScreen() {
             .setAction(NavigationTrackingService.ACTION_START)
         ContextCompat.startForegroundService(context, intent)
     }
+    val stopTrackingService = {
+        context.startService(
+            Intent(context, NavigationTrackingService::class.java)
+                .setAction(NavigationTrackingService.ACTION_STOP)
+        )
+    }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -355,6 +361,10 @@ fun NavigationScreen() {
                         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 145.dp)) {
                             items(places) { place ->
                                 TextButton(onClick = {
+                                    if (navigating) {
+                                        tts.stop()
+                                        stopTrackingService()
+                                    }
                                     if (addingStop) {
                                         viaStops = viaStops + place
                                         addingStop = false
@@ -581,10 +591,7 @@ fun NavigationScreen() {
                                     status = "Sesli yönlendirme, radar uyarıları ve arka plan konum takibi etkin."
                                 } else {
                                     tts.stop()
-                                    context.startService(
-                                        Intent(context, NavigationTrackingService::class.java)
-                                            .setAction(NavigationTrackingService.ACTION_STOP)
-                                    )
+                                    stopTrackingService()
                                     status = "Navigasyon durduruldu."
                                 }
                             }
