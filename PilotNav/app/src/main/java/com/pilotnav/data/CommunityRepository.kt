@@ -110,9 +110,12 @@ class CommunityRepository(context: Context) {
         withContext(Dispatchers.IO) {
             if (!isConnected || speedKmh < 5.0) return@withContext false
             runCatching {
+                // Reduce location precision to roughly a 100 m cell before it leaves the phone.
+                val coarseLat = kotlin.math.round(point.latitude * 1000.0) / 1000.0
+                val coarseLon = kotlin.math.round(point.longitude * 1000.0) / 1000.0
                 val body = JSONObject()
-                    .put("lat", point.latitude)
-                    .put("lon", point.longitude)
+                    .put("lat", coarseLat)
+                    .put("lon", coarseLon)
                     .put("speed_kmh", speedKmh)
                     .put("bearing", bearing)
                     .put("client_id", clientId)
