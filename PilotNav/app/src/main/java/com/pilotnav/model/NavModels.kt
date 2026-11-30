@@ -44,7 +44,8 @@ data class RouteOption(
     val maneuvers: List<RouteManeuver>,
     val hasToll: Boolean,
     val hasHighway: Boolean,
-    val hasFerry: Boolean
+    val hasFerry: Boolean,
+    val trafficAdjusted: Boolean
 )
 
 data class SpeedCamera(
