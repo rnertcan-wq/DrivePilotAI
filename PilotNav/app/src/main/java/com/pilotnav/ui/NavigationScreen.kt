@@ -31,6 +31,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.android.gms.location.*
 import com.pilotnav.data.CommunityRepository
 import com.pilotnav.data.NavigationRepository
+import com.pilotnav.data.OfflineDownloadProgress
+import com.pilotnav.data.OfflineMapRepository
 import com.pilotnav.model.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -60,6 +62,7 @@ fun NavigationScreen() {
     val context = LocalContext.current
     val navigation = remember { NavigationRepository() }
     val community = remember { CommunityRepository(context) }
+    val offlineMaps = remember { OfflineMapRepository(context) }
     val scope = rememberCoroutineScope()
     val preferences = remember { context.getSharedPreferences("pilotnav-settings", 0) }
 
@@ -82,6 +85,7 @@ fun NavigationScreen() {
     var cameras by remember { mutableStateOf<List<SpeedCamera>>(emptyList()) }
     var reports by remember { mutableStateOf<List<CommunityReport>>(emptyList()) }
     var trafficCells by remember { mutableStateOf<List<TrafficCell>>(emptyList()) }
+    var offlineProgress by remember { mutableStateOf<OfflineDownloadProgress?>(null) }
     var shareTraffic by remember { mutableStateOf(preferences.getBoolean("share_traffic", false)) }
     var busy by remember { mutableStateOf(false) }
     var navigating by remember { mutableStateOf(false) }
@@ -372,6 +376,21 @@ fun NavigationScreen() {
                     label = { Text("Yol bildirimleri " + reports.size) }
                 )
                 FilterChip(
+                    selected = offlineProgress?.isComplete == true,
+                    onClick = {
+                        val point = here
+                        if (point == null) status = "Çevrimdışı harita için önce konumunu aç."
+                        else {
+                            status = "Yakın bölgenin çevrimdışı haritası hazırlanıyor..."
+                            offlineMaps.downloadAround(point) {
+                                offlineProgress = it
+                                status = it.message
+                            }
+                        }
+                    },
+                    label = { Text(if (offlineProgress?.isComplete == true) "Harita indirildi" else "Haritayı indir") }
+                )
+                FilterChip(
                     selected = locationOn,
                     onClick = {
                         if (permitted) locationOn = !locationOn
@@ -454,6 +473,9 @@ fun NavigationScreen() {
                     Text("Canlı trafik: yeterli topluluk verisi yok", color = amber, fontSize = 10.sp)
                 }
 
+                offlineProgress?.let { progress ->
+                    Text(progress.message, color = if (progress.failed) amber else green, fontSize = 9.sp, maxLines = 2)
+                }
                 Text(status, color = muted, fontSize = 9.sp, maxLines = 2)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
