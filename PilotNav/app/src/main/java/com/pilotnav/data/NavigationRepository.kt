@@ -138,11 +138,25 @@ class NavigationRepository {
 
         val endpointName = if (useOptimizer) "optimized_route" else "route"
         val endpoint = BuildConfig.ROUTING_BASE_URL.trimEnd('/') + "/" + endpointName
-        val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-        val request = Request.Builder().url(endpoint).post(body)
-            .header("User-Agent", "PilotNav/0.2 Android navigation")
-            .header("Content-Type", "application/json").build()
-        val root = JSONObject(execute(request))
+        fun buildRouteRequest(): Request {
+            val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            return Request.Builder().url(endpoint).post(body)
+                .header("User-Agent", "PilotNav/0.3 Android navigation")
+                .header("Content-Type", "application/json").build()
+        }
+        val routeResponse = try {
+            execute(buildRouteRequest())
+        } catch (error: IOException) {
+            val message = error.message.orEmpty()
+            if (payload.has("linear_cost_factors") && (message.contains("HTTP 400") || message.contains("HTTP 422"))) {
+                // Some hosted Valhalla instances disable custom edge factors. Retry without them.
+                payload.remove("linear_cost_factors")
+                execute(buildRouteRequest())
+            } else {
+                throw error
+            }
+        }
+        val root = JSONObject(routeResponse)
         val trips = mutableListOf<JSONObject>()
         root.optJSONObject("trip")?.let { trips += it }
         val alternates = root.optJSONArray("alternates")
