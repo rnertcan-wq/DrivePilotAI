@@ -2,23 +2,25 @@
 
 A standalone Android navigation project inside DrivePilotAI. It has an independent Gradle root, package name, dependencies and build workflow. Existing Pilot files are not used or modified.
 
-## Features in this initial build
+## First build features
 
 - MapLibre map with OpenFreeMap style
 - GPS location and speed while the app is open
 - Destination search using Nominatim
-- Traffic-aware routing and traffic raster overlay using TomTom when an API key is configured
+- TomTom traffic-aware routing and traffic raster overlay when an API key is configured
 - OSRM demo route fallback for development only
 - Fixed speed-camera points from OpenStreetMap / Overpass
-- Basic Turkish voice announcement
+- Basic Turkish voice announcement when a route starts
 
 ## Build
 
 Open this directory as a separate Android Studio project. Windows: gradlew.bat :app:assembleDebug. Linux/macOS: bash ./gradlew :app:assembleDebug. APK: app/build/outputs/apk/debug/app-debug.apk.
 
+The local launcher delegates to the repository's existing Gradle wrapper but passes PilotNav as the independent project root. It does not build the original app.
+
 ## TomTom key
 
-For local builds add TOMTOM_API_KEY=your_key_here to PilotNav/local.properties. For GitHub Actions add a repository secret named TOMTOM_API_KEY. Do not commit API keys.
+For local builds add TOMTOM_API_KEY=your_key_here to PilotNav/local.properties. For GitHub Actions add a repository secret named TOMTOM_API_KEY. Never commit API keys.
 
 Without a key, routing uses the OSRM public demo server. It is a development fallback only, with no uptime guarantee and usage limits. Do not use it for a commercial release.
 
