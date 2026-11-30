@@ -78,6 +78,14 @@ data class CommunityReport(
         get() = confirmations.toDouble() / (confirmations + dismissals).coerceAtLeast(1)
 }
 
+data class RoadContext(
+    val roadName: String?,
+    val highwayClass: String?,
+    val speedLimitKmh: Int?,
+    val surface: String?,
+    val smoothness: String?
+)
+
 data class TrafficCell(
     val point: GeoPoint,
     val bearing: Int,
