@@ -678,6 +678,7 @@ private fun MapPanel(
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var currentMarker by remember { mutableStateOf<Marker?>(null) }
     var destinationMarker by remember { mutableStateOf<Marker?>(null) }
+    val viaMarkers = remember { mutableStateListOf<Marker>() }
     var routeLine by remember { mutableStateOf<Polyline?>(null) }
     val cameraMarkers = remember { mutableStateListOf<Marker>() }
     val reportMarkers = remember { mutableStateListOf<Marker>() }
