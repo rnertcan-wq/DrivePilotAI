@@ -1,8 +1,10 @@
 package com.pilotnav.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
+import android.os.Build
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,6 +36,7 @@ import com.pilotnav.data.NavigationRepository
 import com.pilotnav.data.OfflineDownloadProgress
 import com.pilotnav.data.OfflineMapRepository
 import com.pilotnav.model.*
+import com.pilotnav.service.NavigationTrackingService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.maplibre.android.annotations.Marker
@@ -125,6 +128,18 @@ fun NavigationScreen() {
         permitted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (permitted) locationOn = true else status = "Konum izni verilmedi."
+    }
+
+    val startTrackingService = {
+        val intent = Intent(context, NavigationTrackingService::class.java)
+            .setAction(NavigationTrackingService.ACTION_START)
+        ContextCompat.startForegroundService(context, intent)
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        startTrackingService()
+        if (!granted) status = "Bildirim izni verilmedi. Android yine de sürüş hizmetini sistem görevlerinde gösterebilir."
     }
 
     LaunchedEffect(locationOn, permitted) {
@@ -556,9 +571,20 @@ fun NavigationScreen() {
                                     nextManeuverIndex = 0
                                     warnedIds.clear()
                                     speakTurkish(tts, "Navigasyon başladı.")
-                                    status = "Sesli yönlendirme ve yakın yol uyarıları etkin. Uygulama açık kalmalı."
+                                    if (Build.VERSION.SDK_INT >= 33 &&
+                                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        startTrackingService()
+                                    }
+                                    status = "Sesli yönlendirme, radar uyarıları ve arka plan konum takibi etkin."
                                 } else {
                                     tts.stop()
+                                    context.startService(
+                                        Intent(context, NavigationTrackingService::class.java)
+                                            .setAction(NavigationTrackingService.ACTION_STOP)
+                                    )
                                     status = "Navigasyon durduruldu."
                                 }
                             }
