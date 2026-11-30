@@ -662,7 +662,7 @@ fun NavigationScreen() {
                 confirmButton = {
                     TextButton(onClick = {
                         val consumption = fuelConsumptionDraft.replace(",", ".").toFloatOrNull()
-                        val price = fuelPriceDraft.replace(",", ".").toFloatOrNull()
+                        val price = if (fuelPriceDraft.isBlank()) 0f else fuelPriceDraft.replace(",", ".").toFloatOrNull()
                         if (consumption != null && consumption in 1f..50f) {
                             fuelConsumption = consumption
                             preferences.edit().putFloat("fuel_consumption_l_100", consumption).apply()
