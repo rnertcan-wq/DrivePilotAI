@@ -19,11 +19,13 @@ docker compose logs -f valhalla
 
 The API listens on port 8080. Health check: http://localhost:8080/health.
 
-Configure the Android app with PILOTNAV_API_BASE_URL=http://YOUR_SERVER_IP:8080 in PilotNav/local.properties. This is a server address, not an API key. For a public deployment, put the API behind HTTPS and a reverse proxy; do not expose an unauthenticated development instance directly to the internet.
+Configure the Android app with PILOTNAV_ROUTING_URL=https://YOUR_DOMAIN/v1 and PILOTNAV_API_BASE_URL=https://YOUR_DOMAIN in PilotNav/local.properties. These are service addresses, not API keys. For local debug testing only, the app also permits an HTTP LAN endpoint. For a public deployment, put the API behind HTTPS and a reverse proxy; do not expose an unauthenticated development instance directly to the internet.
 
 ## API
 
 - POST /v1/route: proxies a Valhalla route request.
+- POST /v1/optimized_route: optimizes intermediate stop order using Valhalla.
+- GET /v1/road-context?lat=...&lon=...: nearby OSM road tags, including maxspeed and surface.
 - GET /v1/search?q=...: Photon place search.
 - GET /v1/cameras?lat=...&lon=...: OpenStreetMap fixed camera query.
 - POST /v1/reports: submit mobile radar, police, accident, roadwork, hazard, pothole or road-closure report.
