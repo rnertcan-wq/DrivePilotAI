@@ -1,0 +1,29 @@
+services:
+  valhalla:
+    image: ghcr.io/valhalla/valhalla-scripted:latest
+    restart: unless-stopped
+    environment:
+      tile_urls: https://download.geofabrik.de/europe/turkey-latest.osm.pbf
+      server_threads: 4
+      build_elevation: "False"
+      build_admins: "False"
+    volumes:
+      - ./valhalla-data:/custom_files
+    expose:
+      - "8002"
+
+  pilotnav-api:
+    build:
+      context: ./api
+    restart: unless-stopped
+    environment:
+      VALHALLA_URL: http://valhalla:8002
+      PHOTON_URL: https://photon.komoot.io
+      OVERPASS_URL: https://overpass-api.de/api/interpreter
+      DATABASE_PATH: /data/pilotnav.sqlite3
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    depends_on:
+      - valhalla
