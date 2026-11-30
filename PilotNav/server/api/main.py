@@ -186,6 +186,22 @@ async def cameras(
             raise HTTPException(status_code=503, detail=f"Camera data unavailable: {exc}")
 
 
+@app.get("/v1/road-context")
+async def road_context(
+    lat: float = Query(ge=-90, le=90),
+    lon: float = Query(ge=-180, le=180),
+    radius_m: int = Query(default=70, ge=20, le=150),
+):
+    query = f'[out:json][timeout:15];way(around:{radius_m},{lat},{lon})["highway"];out geom tags;'
+    async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "PilotNav/1.0 community navigation"}) as client:
+        try:
+            response = await client.post(OVERPASS_URL, data={"data": query})
+            response.raise_for_status()
+            return response.json()
+        except httpx.HTTPError as exc:
+            raise HTTPException(status_code=503, detail=f"Road context unavailable: {exc}")
+
+
 @app.post("/v1/reports")
 def create_report(report: ReportCreate):
     now = int(time.time())
