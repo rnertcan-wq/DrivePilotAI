@@ -99,6 +99,7 @@ fun NavigationScreen() {
     var shareTraffic by remember { mutableStateOf(preferences.getBoolean("share_traffic", false)) }
     var busy by remember { mutableStateOf(false) }
     var navigating by remember { mutableStateOf(false) }
+    var backgroundServiceStarted by remember { mutableStateOf(false) }
     var reportOpen by remember { mutableStateOf(false) }
     var reportsDialog by remember { mutableStateOf(false) }
     var vehicleDialogOpen by remember { mutableStateOf(false) }
@@ -144,12 +145,14 @@ fun NavigationScreen() {
             .setAction(NavigationTrackingService.ACTION_START)
             .putExtra(NavigationTrackingService.EXTRA_SESSION, sessionJson)
         ContextCompat.startForegroundService(context, intent)
+        backgroundServiceStarted = true
     }
     val stopTrackingService = {
         context.startService(
             Intent(context, NavigationTrackingService::class.java)
                 .setAction(NavigationTrackingService.ACTION_STOP)
         )
+        backgroundServiceStarted = false
     }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -215,8 +218,19 @@ fun NavigationScreen() {
 
     val selectedRoute = routes.getOrNull(routeIndex)
 
+    LaunchedEffect(backgroundServiceStarted, navigating, selectedRoute, cameras, reports, roadContext) {
+        if (backgroundServiceStarted && navigating && selectedRoute != null) {
+            val session = buildBackgroundSessionJson(selectedRoute, cameras, reports, roadContext?.speedLimitKmh)
+            context.startService(
+                Intent(context, NavigationTrackingService::class.java)
+                    .setAction(NavigationTrackingService.ACTION_UPDATE_SESSION)
+                    .putExtra(NavigationTrackingService.EXTRA_SESSION, session)
+            )
+        }
+    }
+
     // Turn-by-turn guidance, radar warnings and route deviation handling.
-    LaunchedEffect(here, navigating, selectedRoute, nextManeuverIndex, cameras, reports, speedKmh, roadContext, trafficCells) {
+    LaunchedEffect(here, navigating, selectedRoute, nextManeuverIndex, trafficCells) {
         val point = here
         val route = selectedRoute
         if (!navigating || point == null || route == null) return@LaunchedEffect
@@ -919,7 +933,7 @@ private fun buildBackgroundSessionJson(
                 .put("type", "camera")
                 .put("lat", camera.point.latitude)
                 .put("lon", camera.point.longitude)
-                .put("bearing", JSONObject.NULL)
+                .put("bearing", camera.bearing ?: JSONObject.NULL)
         )
     }
     val now = System.currentTimeMillis() / 1000L
