@@ -13,8 +13,11 @@
 - [x] Community incident reports with expiration and confirmation model.
 - [x] Opt-in coarse traffic samples with a three-device aggregation threshold.
 - [x] Community congestion factors passed to Valhalla when supported by the routing server.
-- [x] Foreground location service for active driving sessions.
+- [x] Foreground location service with background Turkish voice guidance, speed and road alerts.
 - [x] User-started, bounded offline map downloads.
+- [x] Last-trip distance, duration and speed summary.
+- [x] Save a parked-car location and navigate back to it.
+- [x] Quantize opt-in traffic location on-device before upload.
 
 ## v0.4 — Vehicle intelligence
 
@@ -27,8 +30,7 @@
 ## v0.5 — Offline-first and continuous guidance
 
 - [ ] Downloadable regional Valhalla graph data and on-device offline route calculation.
-- [ ] Background turn-by-turn guidance owned by the foreground navigation service, not the Compose screen.
-- [ ] Voice guidance that survives screen-off and activity recreation.
+- [ ] Automatic background rerouting after the app UI process is no longer active.
 - [ ] Better map matching, route progress, ETA updates and missed-turn recovery.
 - [ ] Route-aware road closures and community incident avoidance.
 
