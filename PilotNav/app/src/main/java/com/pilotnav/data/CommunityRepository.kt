@@ -91,6 +91,21 @@ class CommunityRepository(context: Context) {
         }.getOrElse { local }
     }
 
+
+    suspend fun voteReport(reportId: String, confirm: Boolean): Boolean = withContext(Dispatchers.IO) {
+        if (!isConnected || reportId.startsWith("local-")) return@withContext false
+        runCatching {
+            val body = JSONObject()
+                .put("vote", if (confirm) "confirm" else "dismiss")
+                .put("client_id", clientId)
+            val request = Request.Builder().url(baseUrl + "/v1/reports/" + reportId + "/vote")
+                .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .header("User-Agent", "PilotNav/0.3 Android navigation").build()
+            execute(request)
+            true
+        }.getOrDefault(false)
+    }
+
     suspend fun submitTrafficSample(point: GeoPoint, speedKmh: Double, bearing: Double): Boolean =
         withContext(Dispatchers.IO) {
             if (!isConnected || speedKmh < 5.0) return@withContext false
