@@ -10,7 +10,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,280 +29,588 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.android.gms.location.*
-import com.pilotnav.BuildConfig
+import com.pilotnav.data.CommunityRepository
 import com.pilotnav.data.NavigationRepository
 import com.pilotnav.model.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.maplibre.android.annotations.*
+import org.maplibre.android.annotations.Marker
+import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.annotations.Polyline
+import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
-import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.layers.RasterLayer
-import org.maplibre.android.style.sources.RasterSource
-import org.maplibre.android.style.sources.TileSet
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val bg = Color(0xFF101827)
-private val panel = Color(0xFF172235)
+private val bg = Color(0xFF0B1220)
+private val panel = Color(0xFF121E30)
 private val blue = Color(0xFF3B82F6)
 private val muted = Color(0xFF9AA8BC)
 private val green = Color(0xFF22C55E)
+private val amber = Color(0xFFFBBF24)
+private val red = Color(0xFFEF4444)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NavigationScreen() {
     val context = LocalContext.current
-    val repo = remember { NavigationRepository() }
+    val navigation = remember { NavigationRepository() }
+    val community = remember { CommunityRepository(context) }
     val scope = rememberCoroutineScope()
+    val preferences = remember { context.getSharedPreferences("pilotnav-settings", 0) }
+
     var here by remember { mutableStateOf<GeoPoint?>(null) }
-    var speed by remember { mutableIntStateOf(0) }
+    var speedKmh by remember { mutableIntStateOf(0) }
+    var heading by remember { mutableFloatStateOf(0f) }
     var locationOn by remember { mutableStateOf(false) }
     var permitted by remember {
-        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        )
     }
     var query by remember { mutableStateOf("") }
     var places by remember { mutableStateOf<List<PlaceResult>>(emptyList()) }
     var destination by remember { mutableStateOf<PlaceResult?>(null) }
     var routes by remember { mutableStateOf<List<RouteOption>>(emptyList()) }
     var routeIndex by remember { mutableIntStateOf(0) }
+    var routePreference by remember { mutableStateOf(RoutePreference.BALANCED) }
     var cameras by remember { mutableStateOf<List<SpeedCamera>>(emptyList()) }
-    var flow by remember { mutableStateOf<TrafficFlow?>(null) }
-    var trafficLayer by remember { mutableStateOf(false) }
+    var reports by remember { mutableStateOf<List<CommunityReport>>(emptyList()) }
+    var trafficCells by remember { mutableStateOf<List<TrafficCell>>(emptyList()) }
+    var shareTraffic by remember { mutableStateOf(preferences.getBoolean("share_traffic", false)) }
     var busy by remember { mutableStateOf(false) }
     var navigating by remember { mutableStateOf(false) }
     var reportOpen by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Konumunu aç ve varış noktanı ara.") }
+    var status by remember { mutableStateOf("PilotNav hazır. Konumunu aç ve hedefini belirle.") }
+    var nextManeuverIndex by remember { mutableIntStateOf(0) }
+    var rerouting by remember { mutableStateOf(false) }
+    var lastRerouteAt by remember { mutableLongStateOf(0L) }
+    val warnedIds = remember { mutableSetOf<String>() }
+
+    val tts = remember { TextToSpeech(context, null) }
+    DisposableEffect(tts) { onDispose { tts.shutdown() } }
 
     val fused = remember { LocationServices.getFusedLocationProviderClient(context) }
-    val request = remember { LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 3_000L).setMinUpdateDistanceMeters(5f).build() }
-    val callback = remember {
+    val locationRequest = remember {
+        LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 2_500L)
+            .setMinUpdateDistanceMeters(4f).build()
+    }
+    val locationCallback = remember {
         object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
-                val l: Location = result.lastLocation ?: return
-                here = GeoPoint(l.latitude, l.longitude)
-                speed = (l.speed * 3.6f).roundToInt().coerceAtLeast(0)
+                val location: Location = result.lastLocation ?: return
+                here = GeoPoint(location.latitude, location.longitude)
+                speedKmh = (location.speed * 3.6f).roundToInt().coerceAtLeast(0)
+                if (location.hasBearing()) heading = location.bearing
             }
         }
     }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grant ->
-        permitted = grant[Manifest.permission.ACCESS_FINE_LOCATION] == true || grant[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        permitted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (permitted) locationOn = true else status = "Konum izni verilmedi."
     }
+
     LaunchedEffect(locationOn, permitted) {
         if (locationOn && permitted) {
             try {
-                fused.lastLocation.addOnSuccessListener { l ->
-                    if (l != null) { here = GeoPoint(l.latitude, l.longitude); speed = (l.speed * 3.6f).roundToInt().coerceAtLeast(0) }
+                fused.lastLocation.addOnSuccessListener { location ->
+                    if (location != null) {
+                        here = GeoPoint(location.latitude, location.longitude)
+                        speedKmh = (location.speed * 3.6f).roundToInt().coerceAtLeast(0)
+                        if (location.hasBearing()) heading = location.bearing
+                    }
                 }
-                fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
-            } catch (_: SecurityException) { status = "Konum izni gerekli." }
+                fused.requestLocationUpdates(locationRequest, locationCallback, Looper.getMainLooper())
+            } catch (_: SecurityException) {
+                status = "Konum izni gerekli."
+            }
         }
     }
-    DisposableEffect(locationOn) { onDispose { fused.removeLocationUpdates(callback) } }
-    val tts = remember { TextToSpeech(context) {} }
-    DisposableEffect(tts) { onDispose { tts.shutdown() } }
+    DisposableEffect(locationOn) {
+        onDispose { fused.removeLocationUpdates(locationCallback) }
+    }
 
-    LaunchedEffect(locationOn, repo.hasTomTomKey) {
+    // Nearby road intelligence refreshes slowly to respect public OSM service limits.
+    LaunchedEffect(locationOn) {
+        var lastCameraRefresh = 0L
+        var lastTrafficUpload = 0L
         while (locationOn) {
-            val p = here
-            if (p != null && repo.hasTomTomKey) runCatching { repo.traffic(p) }
-                .onSuccess { flow = it }
-                .onFailure { status = "Trafik alınamadı: " + it.message }
-            delay(45_000L)
+            val point = here
+            if (point != null) {
+                val now = System.currentTimeMillis()
+                if (now - lastCameraRefresh > 5 * 60 * 1000L) {
+                    runCatching { navigation.cameras(point, 5_000) }
+                        .onSuccess { cameras = it }
+                        .onFailure { status = "Radar verisi şu an alınamadı." }
+                    lastCameraRefresh = now
+                }
+                runCatching { community.nearbyReports(point) }
+                    .onSuccess { reports = it }
+                if (community.isConnected) {
+                    runCatching { community.nearbyTraffic(point) }
+                        .onSuccess { trafficCells = it }
+                    if (shareTraffic && now - lastTrafficUpload >= 20_000L) {
+                        community.submitTrafficSample(point, speedKmh.toDouble(), heading.toDouble())
+                        lastTrafficUpload = now
+                    }
+                }
+            }
+            delay(30_000L)
         }
     }
 
-    val selected = routes.getOrNull(routeIndex)
-    Box(Modifier.fillMaxSize().background(bg)) {
-        MapPanel(here, destination?.point, selected?.points.orEmpty(), cameras, trafficLayer && repo.hasTomTomKey)
+    val selectedRoute = routes.getOrNull(routeIndex)
 
-        Column(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = panel.copy(alpha = 0.97f))) {
+    // Turn-by-turn guidance, radar warnings and route deviation handling.
+    LaunchedEffect(here, navigating, selectedRoute, nextManeuverIndex, cameras, reports) {
+        val point = here
+        val route = selectedRoute
+        if (!navigating || point == null || route == null) return@LaunchedEffect
+
+        val nextManeuver = route.maneuvers.getOrNull(nextManeuverIndex)
+        if (nextManeuver != null) {
+            val shapeIndex = nextManeuver.beginShapeIndex.coerceIn(0, route.points.lastIndex)
+            val maneuverPoint = route.points[shapeIndex]
+            if (distanceMeters(point, maneuverPoint) <= 240.0) {
+                speakTurkish(tts, nextManeuver.verbalInstruction)
+                nextManeuverIndex += 1
+            }
+        }
+
+        val camera = cameras.firstOrNull { item ->
+            val key = "camera:" + item.id
+            val close = distanceMeters(point, item.point) <= 750.0
+            close && key !in warnedIds
+        }
+        if (camera != null) {
+            warnedIds += "camera:" + camera.id
+            speakTurkish(tts, "Dikkat. Yaklaşan sabit hız kamerası.")
+        }
+
+        val report = reports.firstOrNull { item ->
+            val key = "report:" + item.id
+            val close = distanceMeters(point, item.point) <= 650.0
+            val directionMatches = item.bearing == null || angularDifference(heading.toDouble(), item.bearing) <= 80.0
+            close && directionMatches && key !in warnedIds &&
+                (item.type == ReportType.MOBILE_RADAR || item.type == ReportType.POLICE ||
+                    item.type == ReportType.ACCIDENT || item.type == ReportType.ROAD_CLOSURE)
+        }
+        if (report != null) {
+            warnedIds += "report:" + report.id
+            val message = when (report.type) {
+                ReportType.MOBILE_RADAR -> "Topluluk bildirimi. İleride mobil radar var."
+                ReportType.POLICE -> "Topluluk bildirimi. İleride polis kontrolü var."
+                ReportType.ACCIDENT -> "Dikkat. İleride kaza bildirimi var."
+                ReportType.ROAD_CLOSURE -> "Dikkat. İleride yol kapalı bildirimi var."
+                else -> "İleride yol bildirimi var."
+            }
+            speakTurkish(tts, message)
+        }
+
+        val routeDistance = distanceToRouteMeters(point, route.points)
+        val now = System.currentTimeMillis()
+        if (routeDistance > 120.0 && now - lastRerouteAt > 25_000L && !rerouting) {
+            lastRerouteAt = now
+            rerouting = true
+            status = "Rotadan ayrıldın. Yeni rota hesaplanıyor..."
+            runCatching { navigation.route(point, destination?.point ?: return@runCatching emptyList(), routePreference) }
+                .onSuccess {
+                    if (it.isNotEmpty()) {
+                        routes = it
+                        routeIndex = 0
+                        nextManeuverIndex = 0
+                        status = "Yeni rota hazır."
+                        speakTurkish(tts, "Rota yeniden hesaplandı.")
+                    }
+                }
+                .onFailure { status = "Rota yenilenemedi. Mevcut rotayı takip et." }
+            rerouting = false
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(bg)) {
+        MapPanel(
+            here = here,
+            destination = destination?.point,
+            route = selectedRoute?.points.orEmpty(),
+            cameras = cameras,
+            reports = reports,
+            trafficCells = trafficCells
+        )
+
+        Column(
+            Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = panel.copy(alpha = 0.97f)),
+                elevation = CardDefaults.cardElevation(8.dp)
+            ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("PILOTNAV", color = Color.White, fontWeight = FontWeight.Black, fontSize = 19.sp, letterSpacing = 2.sp)
-                            Text("AKILLI NAVİGASYON", color = muted, fontSize = 9.sp, letterSpacing = 1.5.sp)
+                            Text("NEXTGEN ROAD INTELLIGENCE", color = muted, fontSize = 8.sp, letterSpacing = 1.2.sp)
                         }
-                        Text(if (repo.hasTomTomKey) "CANLI TRAFİK" else "API ANAHTARI YOK",
-                            color = if (repo.hasTomTomKey) green else Color(0xFFFBBF24), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Surface(
+                            color = if (community.isConnected) green.copy(alpha = 0.14f) else amber.copy(alpha = 0.14f),
+                            shape = CircleShape
+                        ) {
+                            Text(
+                                if (community.isConnected) "TOPLULUK AĞI" else "YEREL MOD",
+                                color = if (community.isConnected) green else amber,
+                                fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
                     }
                     OutlinedTextField(
-                        value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
-                        singleLine = true, shape = RoundedCornerShape(14.dp),
-                        placeholder = { Text("Nereye gidiyoruz?") },
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        placeholder = { Text("Adres, işletme veya konum ara", color = muted) },
                         trailingIcon = {
                             TextButton(enabled = query.trim().length >= 3 && !busy, onClick = {
                                 scope.launch {
                                     busy = true
-                                    runCatching { repo.search(query) }
-                                        .onSuccess { places = it; status = it.size.toString() + " sonuç bulundu." }
+                                    status = "Konum aranıyor..."
+                                    runCatching { navigation.search(query, here) }
+                                        .onSuccess {
+                                            places = it
+                                            status = if (it.isEmpty()) "Sonuç bulunamadı." else it.size.toString() + " sonuç bulundu."
+                                        }
                                         .onFailure { status = it.message ?: "Arama başarısız." }
                                     busy = false
                                 }
-                            }) { if (busy) CircularProgressIndicator(Modifier.size(18.dp)) else Text("ARA") }
+                            }) {
+                                if (busy) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
+                                else Text("ARA", color = blue, fontWeight = FontWeight.Bold)
+                            }
                         }
                     )
-                    if (places.isNotEmpty()) LazyColumn(Modifier.height(140.dp)) {
-                        items(places) { place ->
-                            TextButton(onClick = {
-                                destination = place
-                                query = place.name
-                                places = emptyList()
-                                routes = emptyList()
-                                status = place.address
-                            }, modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.fillMaxWidth()) {
-                                    Text(place.name, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                    Text(place.address, color = muted, fontSize = 10.sp, maxLines = 2)
+                    if (places.isNotEmpty()) {
+                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 145.dp)) {
+                            items(places) { place ->
+                                TextButton(onClick = {
+                                    destination = place
+                                    query = place.name
+                                    places = emptyList()
+                                    routes = emptyList()
+                                    navigating = false
+                                    status = place.address
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(place.name, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                        Text(place.address, color = muted, fontSize = 10.sp, maxLines = 2)
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(RoutePreference.entries, key = { it.name }) { option ->
+                    FilterChip(
+                        selected = routePreference == option,
+                        onClick = {
+                            routePreference = option
+                            routes = emptyList()
+                            if (destination != null && here != null) {
+                                scope.launch {
+                                    busy = true
+                                    runCatching { navigation.route(here!!, destination!!.point, option) }
+                                        .onSuccess { routes = it; routeIndex = 0; status = option.title + " rota hazır." }
+                                        .onFailure { status = it.message ?: "Bu rota hesaplanamadı." }
+                                    busy = false
+                                }
+                            }
+                        },
+                        label = { Text(option.title, fontSize = 10.sp) }
+                    )
+                }
+            }
+
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = trafficLayer, onClick = {
-                    if (repo.hasTomTomKey) trafficLayer = !trafficLayer else status = "Canlı trafik için TomTom API anahtarı ekle."
-                }, label = { Text("Trafik") })
-                FilterChip(selected = cameras.isNotEmpty(), onClick = {
-                    val p = here
-                    if (p == null) status = "Önce konumunu aç."
-                    else scope.launch {
-                        busy = true
-                        runCatching { repo.cameras(p) }
-                            .onSuccess { cameras = it; status = it.size.toString() + " sabit kamera bulundu (OSM kaydı)." }
-                            .onFailure { status = "Radar verisi alınamadı: " + it.message }
-                        busy = false
-                    }
-                }, label = { Text("Sabit radar") })
-                FilterChip(selected = locationOn, onClick = {
-                    if (permitted) locationOn = !locationOn
-                    else permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                }, label = { Text(if (locationOn) "Konum açık" else "Konumum") })
+                FilterChip(
+                    selected = cameras.isNotEmpty(),
+                    onClick = {
+                        val point = here
+                        if (point == null) status = "Önce konumunu aç."
+                        else scope.launch {
+                            busy = true
+                            runCatching { navigation.cameras(point, 8_000) }
+                                .onSuccess { cameras = it; status = it.size.toString() + " sabit radar kaydı bulundu. OSM kapsamına bağlıdır." }
+                                .onFailure { status = "Radar verisi alınamadı." }
+                            busy = false
+                        }
+                    },
+                    label = { Text("Radar " + cameras.size) }
+                )
+                FilterChip(
+                    selected = reports.isNotEmpty(),
+                    onClick = {
+                        val point = here
+                        if (point != null) scope.launch {
+                            reports = community.nearbyReports(point)
+                            status = reports.size.toString() + " aktif yol bildirimi."
+                        }
+                    },
+                    label = { Text("Yol bildirimleri " + reports.size) }
+                )
+                FilterChip(
+                    selected = locationOn,
+                    onClick = {
+                        if (permitted) locationOn = !locationOn
+                        else permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    },
+                    label = { Text(if (locationOn) "Konum açık" else "Konumum") }
+                )
             }
         }
 
-        Card(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
-            shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = panel.copy(alpha = 0.98f))) {
+        Card(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = panel.copy(alpha = 0.98f)),
+            elevation = CardDefaults.cardElevation(10.dp)
+        ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (navigating) "NAVİGASYON AKTİF" else "YOLCULUK", color = blue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text(destination?.name ?: "Bir hedef seç", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(if (navigating) "NAVİGASYON AKTİF" else "SÜRÜŞ KOKPİTİ", color = blue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(destination?.name ?: "Bir hedef seç", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(speed.toString(), color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Black)
+                        Text(speedKmh.toString(), color = Color.White, fontWeight = FontWeight.Black, fontSize = 28.sp)
                         Text("km/sa", color = muted, fontSize = 10.sp)
                     }
                 }
-                if (selected != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Info("MESAFE", distanceText(selected.distanceMeters))
-                        Info("SÜRE", durationText(selected.travelTimeSeconds))
-                        Info("TRAFİK", if (selected.trafficAware) durationText(selected.trafficDelaySeconds) else "Yok")
+
+                if (selectedRoute != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        Metric("MESAFE", distanceText(selectedRoute.distanceMeters))
+                        Metric("SÜRE", durationText(selectedRoute.travelTimeSeconds))
+                        Metric("YAKIT", String.format(Locale("tr", "TR"), "%.1f L*", selectedRoute.distanceMeters / 1000.0 * 7.0 / 100.0))
                     }
-                    Text(if (selected.trafficAware) "TomTom canlı trafik rotası" else "OSRM demo rotası • canlı trafik yok",
-                        color = if (selected.trafficAware) green else Color(0xFFFBBF24), fontSize = 10.sp)
-                    if (routes.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        routes.forEachIndexed { i, r ->
-                            FilterChip(selected = routeIndex == i, onClick = { routeIndex = i },
-                                label = { Text("Rota " + (i + 1) + " · " + durationText(r.travelTimeSeconds)) })
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RouteTag(if (selectedRoute.hasToll) "Ücretli yol" else "Ücretsiz", if (selectedRoute.hasToll) amber else green)
+                        if (selectedRoute.hasHighway) RouteTag("Otoyol", blue)
+                        if (selectedRoute.hasFerry) RouteTag("Feribot", amber)
+                        Text(selectedRoute.provider, color = muted, fontSize = 8.sp)
+                    }
+                    selectedRoute.maneuvers.getOrNull(nextManeuverIndex)?.let {
+                        Text(it.instruction, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                        if (it.laneHints.isNotEmpty()) Text("Şerit: " + it.laneHints.joinToString(" / "), color = Color(0xFF93C5FD), fontSize = 10.sp)
+                    }
+                    if (routes.size > 1) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            items(routes.indices.toList()) { index ->
+                                FilterChip(
+                                    selected = routeIndex == index,
+                                    onClick = { routeIndex = index; nextManeuverIndex = 0 },
+                                    label = { Text("Alternatif " + (index + 1) + " · " + durationText(routes[index].travelTimeSeconds)) }
+                                )
+                            }
                         }
                     }
+                    Text("*7 L/100 km varsayılan tüketimle yaklaşık hesap.", color = muted, fontSize = 8.sp)
                 }
-                flow?.let { Text("Yakın yol hızı: " + it.currentSpeedKmh.roundToInt() + " km/sa (serbest akış " + it.freeFlowSpeedKmh.roundToInt() + ")",
-                    color = Color(0xFF93C5FD), fontSize = 10.sp) }
-                Text(status, color = muted, fontSize = 10.sp, maxLines = 2)
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Anonim trafik paylaşımı", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (!community.isConnected) "Topluluk sunucusu bağlanınca kullanılabilir."
+                            else "Yalnızca açıkça izin verdiğinde yaklaşık hız hücresi gönderilir.",
+                            color = muted, fontSize = 8.sp
+                        )
+                    }
+                    Switch(
+                        checked = shareTraffic,
+                        enabled = community.isConnected,
+                        onCheckedChange = {
+                            shareTraffic = it
+                            preferences.edit().putBoolean("share_traffic", it).apply()
+                        }
+                    )
+                }
+                if (trafficCells.isNotEmpty()) {
+                    Text("Topluluk trafiği: " + trafficCells.size + " doğrulanmış yol hücresi", color = green, fontSize = 10.sp)
+                } else {
+                    Text("Canlı trafik: yeterli topluluk verisi yok", color = amber, fontSize = 10.sp)
+                }
+
+                Text(status, color = muted, fontSize = 9.sp, maxLines = 2)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        val start = here
-                        val end = destination?.point
-                        if (start == null || end == null) status = "Konumunu aç ve hedef seç."
-                        else scope.launch {
-                            busy = true
-                            runCatching { repo.route(start, end) }
-                                .onSuccess { routes = it; routeIndex = 0; status = it.size.toString() + " rota bulundu." }
-                                .onFailure { status = it.message ?: "Rota hesaplanamadı." }
-                            busy = false
-                        }
-                    }, enabled = here != null && destination != null && !busy,
-                        modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = blue)) {
-                        Text(if (busy) "HESAPLANIYOR" else "ROTA OLUŞTUR")
+                    Button(
+                        onClick = {
+                            val start = here
+                            val end = destination?.point
+                            if (start == null || end == null) status = "Rota için konumunu aç ve hedef seç."
+                            else scope.launch {
+                                busy = true
+                                status = "Valhalla rota motoru hesaplıyor..."
+                                runCatching { navigation.route(start, end, routePreference) }
+                                    .onSuccess {
+                                        routes = it
+                                        routeIndex = 0
+                                        nextManeuverIndex = 0
+                                        status = it.size.toString() + " rota seçeneği hazır."
+                                    }
+                                    .onFailure { status = it.message ?: "Rota hesaplanamadı." }
+                                busy = false
+                            }
+                        },
+                        enabled = destination != null && here != null && !busy,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = blue)
+                    ) {
+                        if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                        else Text("ROTA HESAPLA", fontWeight = FontWeight.Bold)
                     }
-                    Button(onClick = {
-                        val r = selected
-                        if (r == null) status = "Önce rota oluştur."
-                        else {
-                            navigating = !navigating
-                            if (navigating) {
-                                tts.language = Locale("tr", "TR")
-                                tts.speak("Navigasyon başladı.", TextToSpeech.QUEUE_FLUSH, null, "pilotnav-start")
-                                status = "İlk sürüm: konum takibi uygulama açıkken çalışır."
-                            } else { tts.stop(); status = "Navigasyon durduruldu." }
-                        }
-                    }, enabled = selected != null, colors = ButtonDefaults.buttonColors(containerColor = green)) {
-                        Text(if (navigating) "DURDUR" else "BAŞLAT")
+                    Button(
+                        onClick = {
+                            if (selectedRoute == null) status = "Önce rota hesapla."
+                            else {
+                                navigating = !navigating
+                                if (navigating) {
+                                    nextManeuverIndex = 0
+                                    warnedIds.clear()
+                                    speakTurkish(tts, "Navigasyon başladı.")
+                                    status = "Sesli yönlendirme ve yakın yol uyarıları etkin. Uygulama açık kalmalı."
+                                } else {
+                                    tts.stop()
+                                    status = "Navigasyon durduruldu."
+                                }
+                            }
+                        },
+                        enabled = selectedRoute != null,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = if (navigating) red else green)
+                    ) {
+                        Text(if (navigating) "DURDUR" else "BAŞLAT", fontWeight = FontWeight.Bold)
                     }
+                    OutlinedButton(
+                        onClick = { reportOpen = true },
+                        shape = RoundedCornerShape(14.dp)
+                    ) { Text("BİLDİR") }
                 }
-                Text("© OpenStreetMap contributors • OpenFreeMap • Trafik: TomTom", color = muted, fontSize = 8.sp)
+                Text("© OpenStreetMap contributors • MapLibre • Valhalla", color = muted, fontSize = 8.sp)
             }
         }
 
-        TextButton(onClick = { reportOpen = true },
-            modifier = Modifier.align(Alignment.CenterEnd).padding(bottom = 235.dp)) { Text("BİLDİR", color = Color.White) }
-        if (reportOpen) AlertDialog(
-            onDismissRequest = { reportOpen = false },
-            title = { Text("Yol bildirimi") },
-            text = { Column { listOf("Kaza", "Yol çalışması", "Tehlike", "Mobil radar").forEach { type ->
-                TextButton(onClick = {
-                    status = type + " seçildi. Paylaşımlı bildirim sunucusu henüz bağlı değil."
-                    reportOpen = false
-                }) { Text(type) }
-            } } },
-            confirmButton = { TextButton(onClick = { reportOpen = false }) { Text("Kapat") } }
-        )
+        if (reportOpen) {
+            AlertDialog(
+                onDismissRequest = { reportOpen = false },
+                title = { Text("Yol bildirimi") },
+                text = {
+                    Column {
+                        ReportType.entries.forEach { type ->
+                            TextButton(
+                                onClick = {
+                                    val point = here
+                                    if (point == null) {
+                                        status = "Bildirim için önce konumunu aç."
+                                    } else {
+                                        scope.launch {
+                                            val report = community.createReport(type, point, heading.toDouble())
+                                            reports = community.nearbyReports(point)
+                                            status = if (report.isLocalOnly) {
+                                                "Bildirim bu cihazda kaydedildi. Topluluk sunucusu bağlanınca paylaşılabilir."
+                                            } else {
+                                                type.label + " bildirimi topluluğa gönderildi."
+                                            }
+                                        }
+                                    }
+                                    reportOpen = false
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(type.label, color = Color.White)
+                                    Spacer(Modifier.weight(1f))
+                                    Text(type.lifetimeMinutes.toString() + " dk", color = muted, fontSize = 9.sp)
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { reportOpen = false }) { Text("Kapat") } }
+            )
+        }
     }
 }
 
 @Composable
-private fun Info(label: String, value: String) {
-    Column { Text(label, color = muted, fontSize = 8.sp); Text(value, color = Color.White, fontWeight = FontWeight.Bold) }
+private fun Metric(label: String, value: String) {
+    Column {
+        Text(label, color = muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    }
 }
 
 @Composable
-private fun MapPanel(here: GeoPoint?, destination: GeoPoint?, route: List<GeoPoint>, cameras: List<SpeedCamera>, traffic: Boolean) {
+private fun RouteTag(text: String, color: Color) {
+    Surface(color = color.copy(alpha = 0.14f), shape = CircleShape) {
+        Text(text, color = color, fontSize = 8.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
+    }
+}
+
+@Composable
+private fun MapPanel(
+    here: GeoPoint?,
+    destination: GeoPoint?,
+    route: List<GeoPoint>,
+    cameras: List<SpeedCamera>,
+    reports: List<CommunityReport>,
+    trafficCells: List<TrafficCell>
+) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val view = remember { MapView(context) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var style by remember { mutableStateOf<Style?>(null) }
     var currentMarker by remember { mutableStateOf<Marker?>(null) }
     var destinationMarker by remember { mutableStateOf<Marker?>(null) }
-    var line by remember { mutableStateOf<Polyline?>(null) }
+    var routeLine by remember { mutableStateOf<Polyline?>(null) }
     val cameraMarkers = remember { mutableStateListOf<Marker>() }
+    val reportMarkers = remember { mutableStateListOf<Marker>() }
+    val trafficMarkers = remember { mutableStateListOf<Marker>() }
 
-    AndroidView(factory = {
-        view.apply {
-            onCreate(null)
-            getMapAsync { m ->
-                m.setStyle(Style.Builder().fromUri("https://tiles.openfreemap.org/styles/liberty")) { s ->
-                    map = m
-                    style = s
-                    m.uiSettings.isCompassEnabled = true
-                    m.uiSettings.isLogoEnabled = false
-                    m.uiSettings.isAttributionEnabled = true
-                    m.cameraPosition = org.maplibre.android.camera.CameraPosition.Builder().target(LatLng(39.0, 35.0)).zoom(5.0).build()
+    AndroidView(
+        factory = {
+            view.apply {
+                onCreate(null)
+                getMapAsync { ready ->
+                    ready.setStyle(Style.Builder().fromUri("https://tiles.openfreemap.org/styles/liberty")) {
+                        map = ready
+                        ready.uiSettings.isCompassEnabled = true
+                        ready.uiSettings.isLogoEnabled = false
+                        ready.uiSettings.isAttributionEnabled = true
+                        ready.cameraPosition = org.maplibre.android.camera.CameraPosition.Builder()
+                            .target(LatLng(39.0, 35.0)).zoom(5.0).build()
+                    }
                 }
             }
-        }
-    }, modifier = Modifier.fillMaxSize())
+        },
+        modifier = Modifier.fillMaxSize()
+    )
+
     DisposableEffect(view, owner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -315,47 +625,110 @@ private fun MapPanel(here: GeoPoint?, destination: GeoPoint?, route: List<GeoPoi
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
+
     LaunchedEffect(here, map) {
-        val m = map ?: return@LaunchedEffect
-        val p = here ?: return@LaunchedEffect
-        val ll = LatLng(p.latitude, p.longitude)
-        currentMarker?.let { m.removeMarker(it) }
-        currentMarker = m.addMarker(MarkerOptions().position(ll).title("Konumum"))
-        m.animateCamera(CameraUpdateFactory.newLatLngZoom(ll, 15.0))
+        val ready = map ?: return@LaunchedEffect
+        val point = here ?: return@LaunchedEffect
+        val ll = LatLng(point.latitude, point.longitude)
+        currentMarker?.let { ready.removeMarker(it) }
+        currentMarker = ready.addMarker(MarkerOptions().position(ll).title("Konumum"))
+        ready.animateCamera(CameraUpdateFactory.newLatLngZoom(ll, 15.0))
     }
+
     LaunchedEffect(destination, map) {
-        val m = map ?: return@LaunchedEffect
-        destinationMarker?.let { m.removeMarker(it) }
-        destination?.let { destinationMarker = m.addMarker(MarkerOptions().position(LatLng(it.latitude, it.longitude)).title("Varış")) }
+        val ready = map ?: return@LaunchedEffect
+        destinationMarker?.let { ready.removeMarker(it) }
+        destination?.let {
+            destinationMarker = ready.addMarker(MarkerOptions()
+                .position(LatLng(it.latitude, it.longitude)).title("Varış noktası"))
+        }
     }
+
     LaunchedEffect(route, map) {
-        val m = map ?: return@LaunchedEffect
-        line?.let { m.removePolyline(it) }
-        if (route.size > 1) line = m.addPolyline(PolylineOptions().addAll(route.map { LatLng(it.latitude, it.longitude) })
-            .color(android.graphics.Color.rgb(37, 99, 235)).width(7f))
+        val ready = map ?: return@LaunchedEffect
+        routeLine?.let { ready.removePolyline(it) }
+        if (route.size >= 2) {
+            routeLine = ready.addPolyline(
+                PolylineOptions().addAll(route.map { LatLng(it.latitude, it.longitude) })
+                    .color(android.graphics.Color.rgb(37, 99, 235)).width(7f)
+            )
+        }
     }
+
     LaunchedEffect(cameras, map) {
-        val m = map ?: return@LaunchedEffect
-        cameraMarkers.forEach { m.removeMarker(it) }
+        val ready = map ?: return@LaunchedEffect
+        cameraMarkers.forEach { ready.removeMarker(it) }
         cameraMarkers.clear()
-        cameras.forEach { camera -> cameraMarkers += m.addMarker(MarkerOptions().position(LatLng(camera.point.latitude, camera.point.longitude)).title("Sabit hız kamerası")) }
+        cameras.forEach { camera ->
+            cameraMarkers += ready.addMarker(
+                MarkerOptions().position(LatLng(camera.point.latitude, camera.point.longitude))
+                    .title("Sabit hız kamerası").snippet(camera.description)
+            )
+        }
     }
-    LaunchedEffect(traffic, style) {
-        val s = style ?: return@LaunchedEffect
-        val sourceId = "pilotnav-traffic"
-        val layerId = "pilotnav-traffic-layer"
-        if (traffic && BuildConfig.TOMTOM_API_KEY.isNotBlank()) {
-            if (s.getSource(sourceId) == null) {
-                val ts = TileSet("2.0.0", "https://api.tomtom.com/traffic/map/4/tile/flow/relative/{z}/{x}/{y}.png?key=" + BuildConfig.TOMTOM_API_KEY)
-                s.addSource(RasterSource(sourceId, ts, 256))
-            }
-            if (s.getLayer(layerId) == null) s.addLayer(RasterLayer(layerId, sourceId).withProperties(PropertyFactory.rasterOpacity(0.72f)))
-        } else {
-            if (s.getLayer(layerId) != null) s.removeLayer(layerId)
-            if (s.getSource(sourceId) != null) s.removeSource(sourceId)
+
+    LaunchedEffect(reports, map) {
+        val ready = map ?: return@LaunchedEffect
+        reportMarkers.forEach { ready.removeMarker(it) }
+        reportMarkers.clear()
+        reports.forEach { report ->
+            reportMarkers += ready.addMarker(
+                MarkerOptions().position(LatLng(report.point.latitude, report.point.longitude))
+                    .title(report.type.label)
+                    .snippet(if (report.isLocalOnly) "Yalnızca bu cihazda" else "Topluluk bildirimi")
+            )
+        }
+    }
+
+    LaunchedEffect(trafficCells, map) {
+        val ready = map ?: return@LaunchedEffect
+        trafficMarkers.forEach { ready.removeMarker(it) }
+        trafficMarkers.clear()
+        trafficCells.forEach { cell ->
+            trafficMarkers += ready.addMarker(
+                MarkerOptions().position(LatLng(cell.point.latitude, cell.point.longitude))
+                    .title("Topluluk trafik hızı: " + cell.medianSpeedKmh.roundToInt() + " km/sa")
+                    .snippet(cell.deviceCount.toString() + " farklı cihazdan veri")
+            )
         }
     }
 }
 
-private fun distanceText(m: Double): String = if (m >= 1000) String.format(Locale("tr", "TR"), "%.1f km", m / 1000) else m.roundToInt().toString() + " m"
-private fun durationText(s: Double): String = (s / 60).roundToInt().coerceAtLeast(1).toString() + " dk"
+private fun speakTurkish(tts: TextToSpeech, text: String) {
+    runCatching {
+        tts.language = Locale("tr", "TR")
+        tts.speak(text, TextToSpeech.QUEUE_ADD, null, "pilotnav-" + System.currentTimeMillis())
+    }
+}
+
+private fun distanceMeters(a: GeoPoint, b: GeoPoint): Double {
+    val result = FloatArray(1)
+    android.location.Location.distanceBetween(a.latitude, a.longitude, b.latitude, b.longitude, result)
+    return result[0].toDouble()
+}
+
+private fun distanceToRouteMeters(point: GeoPoint, route: List<GeoPoint>): Double {
+    if (route.isEmpty()) return Double.MAX_VALUE
+    var minimum = Double.MAX_VALUE
+    route.forEach { candidate ->
+        val distance = distanceMeters(point, candidate)
+        if (distance < minimum) minimum = distance
+    }
+    return minimum
+}
+
+private fun angularDifference(a: Double, b: Double): Double {
+    val difference = kotlin.math.abs((a - b) % 360.0)
+    return minOf(difference, 360.0 - difference)
+}
+
+private fun distanceText(meters: Double): String =
+    if (meters >= 1_000) String.format(Locale("tr", "TR"), "%.1f km", meters / 1_000.0)
+    else meters.roundToInt().toString() + " m"
+
+private fun durationText(seconds: Double): String {
+    val minutes = (seconds / 60.0).roundToInt().coerceAtLeast(1)
+    val hours = minutes / 60
+    val remainder = minutes % 60
+    return if (hours > 0) hours.toString() + " sa " + remainder + " dk" else minutes.toString() + " dk"
+}
