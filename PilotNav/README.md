@@ -1,31 +1,35 @@
-# PilotNav
+# PilotNav NextGen
 
-A standalone Android navigation project inside DrivePilotAI. It has an independent Gradle root, package name, dependencies and build workflow. Existing Pilot files are not used or modified.
+PilotNav is being rebuilt as a keyless, privacy-first navigation and road-intelligence app. The Android project remains isolated under PilotNav/; the existing Pilot app modules are not modified.
 
-## First build features
+## What changes in v0.2
 
-- MapLibre map with OpenFreeMap style
-- GPS location and speed while the app is open
-- Destination search using Nominatim
-- TomTom traffic-aware routing and traffic raster overlay when an API key is configured
-- OSRM demo route fallback for development only
-- Fixed speed-camera points from OpenStreetMap / Overpass
-- Basic Turkish voice announcement when a route starts
+- No TomTom key or paid routing key is required.
+- Valhalla provides OSM-based routes and Turkish turn-by-turn instructions.
+- Photon provides keyless place search for development and low-volume use.
+- OpenStreetMap camera tags provide fixed-camera data where mapped.
+- A self-hosted PilotNav server provides route proxying, community road reports and privacy-preserving traffic aggregation.
+- Traffic sharing is opt-in and the app must not claim live traffic where community coverage is insufficient.
 
 ## Build
 
-Open this directory as a separate Android Studio project. Windows: gradlew.bat :app:assembleDebug. Linux/macOS: bash ./gradlew :app:assembleDebug. APK: app/build/outputs/apk/debug/app-debug.apk.
+Open PilotNav/ as a separate Android Studio project. Windows: gradlew.bat :app:assembleDebug. Linux/macOS: bash ./gradlew --no-daemon :app:assembleDebug. APK: app/build/outputs/apk/debug/app-debug.apk.
 
-The local launcher delegates to the repository's existing Gradle wrapper but passes PilotNav as the independent project root. It does not build the original app.
+## Optional self-hosted server
 
-## TomTom key
+See server/README.md. Add these optional properties to PilotNav/local.properties:
 
-For local builds add TOMTOM_API_KEY=your_key_here to PilotNav/local.properties. For GitHub Actions add a repository secret named TOMTOM_API_KEY. Never commit API keys.
+```properties
+PILOTNAV_ROUTING_URL=http://YOUR_SERVER_IP:8080/v1
+PILOTNAV_API_BASE_URL=http://YOUR_SERVER_IP:8080
+```
 
-Without a key, routing uses the OSRM public demo server. It is a development fallback only, with no uptime guarantee and usage limits. Do not use it for a commercial release.
+If PILOTNAV_ROUTING_URL is not set, the app uses the public Valhalla community demo endpoint without a key. That endpoint is suitable for development/testing only and has no uptime or capacity guarantee. For reliable use, run the self-hosted server.
 
-## Data limitations
+Photon's public demo and public Overpass instances are also community services with usage limits. A production deployment should use self-hosted/cached data services.
 
-Nominatim is rate-limited. Speed cameras are community-mapped fixed-camera locations, not a verified live enforcement feed. Mobile radar and shared user reports need a deployed community backend; this first build does not send reports to other users. TomTom live traffic requires a valid key and service entitlement.
+## Data honesty
 
-Always follow posted signs and traffic laws. Never interact with the app while driving.
+OpenStreetMap fixed camera and speed-limit tags may be incomplete. Mobile radar reports require a community. Live traffic is shown only when at least three distinct devices have contributed recent samples to the same approximate road cell. The app must show unknown rather than fabricate congestion.
+
+Always follow posted signs and traffic laws. Navigation and radar data are assistive, not guaranteed.
