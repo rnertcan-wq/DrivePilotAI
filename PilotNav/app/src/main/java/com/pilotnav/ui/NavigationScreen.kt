@@ -85,6 +85,7 @@ fun NavigationScreen() {
     var cameras by remember { mutableStateOf<List<SpeedCamera>>(emptyList()) }
     var reports by remember { mutableStateOf<List<CommunityReport>>(emptyList()) }
     var trafficCells by remember { mutableStateOf<List<TrafficCell>>(emptyList()) }
+    var roadContext by remember { mutableStateOf<RoadContext?>(null) }
     var offlineProgress by remember { mutableStateOf<OfflineDownloadProgress?>(null) }
     var shareTraffic by remember { mutableStateOf(preferences.getBoolean("share_traffic", false)) }
     var busy by remember { mutableStateOf(false) }
@@ -94,6 +95,7 @@ fun NavigationScreen() {
     var nextManeuverIndex by remember { mutableIntStateOf(0) }
     var rerouting by remember { mutableStateOf(false) }
     var lastRerouteAt by remember { mutableLongStateOf(0L) }
+    var lastSpeedAlertAt by remember { mutableLongStateOf(0L) }
     val warnedIds = remember { mutableSetOf<String>() }
 
     val tts = remember { TextToSpeech(context, null) }
@@ -146,6 +148,7 @@ fun NavigationScreen() {
     // Nearby road intelligence refreshes slowly to respect public OSM service limits.
     LaunchedEffect(locationOn) {
         var lastCameraRefresh = 0L
+        var lastRoadRefresh = 0L
         var lastTrafficUpload = 0L
         while (locationOn) {
             val point = here
@@ -156,6 +159,11 @@ fun NavigationScreen() {
                         .onSuccess { cameras = it }
                         .onFailure { status = "Radar verisi şu an alınamadı." }
                     lastCameraRefresh = now
+                }
+                if (now - lastRoadRefresh > 2 * 60 * 1000L) {
+                    runCatching { navigation.roadContext(point) }
+                        .onSuccess { roadContext = it }
+                    lastRoadRefresh = now
                 }
                 runCatching { community.nearbyReports(point) }
                     .onSuccess { reports = it }
@@ -175,10 +183,17 @@ fun NavigationScreen() {
     val selectedRoute = routes.getOrNull(routeIndex)
 
     // Turn-by-turn guidance, radar warnings and route deviation handling.
-    LaunchedEffect(here, navigating, selectedRoute, nextManeuverIndex, cameras, reports) {
+    LaunchedEffect(here, navigating, selectedRoute, nextManeuverIndex, cameras, reports, speedKmh, roadContext) {
         val point = here
         val route = selectedRoute
         if (!navigating || point == null || route == null) return@LaunchedEffect
+
+        val limit = roadContext?.speedLimitKmh
+        val nowForSpeed = System.currentTimeMillis()
+        if (limit != null && speedKmh > limit + 5 && nowForSpeed - lastSpeedAlertAt > 20_000L) {
+            lastSpeedAlertAt = nowForSpeed
+            speakTurkish(tts, "Dikkat. Bu yolda kayıtlı hız sınırı " + limit + " kilometre.")
+        }
 
         val nextManeuver = route.maneuvers.getOrNull(nextManeuverIndex)
         if (nextManeuver != null) {
@@ -416,6 +431,7 @@ fun NavigationScreen() {
                     Column(horizontalAlignment = Alignment.End) {
                         Text(speedKmh.toString(), color = Color.White, fontWeight = FontWeight.Black, fontSize = 28.sp)
                         Text("km/sa", color = muted, fontSize = 10.sp)
+                        Text(roadContext?.speedLimitKmh?.let { "Sınır: " + it } ?: "Sınır: bilinmiyor", color = if (roadContext?.speedLimitKmh != null) amber else muted, fontSize = 9.sp)
                     }
                 }
 
@@ -429,6 +445,7 @@ fun NavigationScreen() {
                         RouteTag(if (selectedRoute.hasToll) "Ücretli yol" else "Ücretsiz", if (selectedRoute.hasToll) amber else green)
                         if (selectedRoute.hasHighway) RouteTag("Otoyol", blue)
                         if (selectedRoute.hasFerry) RouteTag("Feribot", amber)
+                        roadContext?.surface?.let { RouteTag(it, muted) }
                         Text(selectedRoute.provider, color = muted, fontSize = 8.sp)
                     }
                     selectedRoute.maneuvers.getOrNull(nextManeuverIndex)?.let {
