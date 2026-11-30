@@ -257,6 +257,65 @@ class NavigationRepository {
         }.distinctBy { it.id }
     }
 
+
+    suspend fun roadContext(point: GeoPoint): RoadContext? = withContext(Dispatchers.IO) {
+        val apiBase = BuildConfig.PILOTNAV_API_BASE_URL.trimEnd('/')
+        val request = if (apiBase.isNotBlank()) {
+            Request.Builder().url(
+                apiBase + "/v1/road-context?lat=" + point.latitude + "&lon=" + point.longitude + "&radius_m=70"
+            ).header("User-Agent", "PilotNav/0.2 Android navigation").build()
+        } else {
+            val query = "[out:json][timeout:15];way(around:70," +
+                point.latitude + "," + point.longitude + ")[\"highway\"];out geom tags;"
+            Request.Builder().url("https://overpass-api.de/api/interpreter")
+                .post(okhttp3.FormBody.Builder().add("data", query).build())
+                .header("User-Agent", "PilotNav/0.2 Android navigation").build()
+        }
+        val ways = JSONObject(execute(request)).optJSONArray("elements") ?: JSONArray()
+        var nearest: JSONObject? = null
+        var nearestDistance = Double.MAX_VALUE
+        for (i in 0 until ways.length()) {
+            val way = ways.optJSONObject(i) ?: continue
+            val geometry = way.optJSONArray("geometry") ?: continue
+            var wayDistance = Double.MAX_VALUE
+            for (j in 0 until geometry.length()) {
+                val coordinate = geometry.optJSONObject(j) ?: continue
+                val lat = coordinate.optDouble("lat", Double.NaN)
+                val lon = coordinate.optDouble("lon", Double.NaN)
+                if (!lat.isFinite() || !lon.isFinite()) continue
+                val distance = haversineMeters(point.latitude, point.longitude, lat, lon)
+                if (distance < wayDistance) wayDistance = distance
+            }
+            if (wayDistance < nearestDistance) {
+                nearestDistance = wayDistance
+                nearest = way
+            }
+        }
+        val tags = nearest?.optJSONObject("tags") ?: return@withContext null
+        val rawLimit = tags.optString("maxspeed")
+        val number = Regex("[0-9]+(?:\\\\.[0-9]+)?").find(rawLimit)?.value?.toDoubleOrNull()
+        val speedLimit = number?.let {
+            (if (rawLimit.contains("mph", ignoreCase = true)) it * 1.60934 else it).toInt()
+        }?.takeIf { it in 10..200 }
+        RoadContext(
+            roadName = tags.optString("name").takeIf { it.isNotBlank() },
+            highwayClass = tags.optString("highway").takeIf { it.isNotBlank() },
+            speedLimitKmh = speedLimit,
+            surface = tags.optString("surface").takeIf { it.isNotBlank() },
+            smoothness = tags.optString("smoothness").takeIf { it.isNotBlank() }
+        )
+    }
+
+    private fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val earthRadius = 6_371_000.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = kotlin.math.sin(dLat / 2) * kotlin.math.sin(dLat / 2) +
+            kotlin.math.cos(Math.toRadians(lat1)) * kotlin.math.cos(Math.toRadians(lat2)) *
+            kotlin.math.sin(dLon / 2) * kotlin.math.sin(dLon / 2)
+        return 2 * earthRadius * kotlin.math.asin(kotlin.math.sqrt(a))
+    }
+
     private fun execute(request: Request): String {
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Servis hatası: HTTP ${response.code}")
