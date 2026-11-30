@@ -110,7 +110,7 @@ class NavigationTrackingService : Service() {
         runCatching {
             val root = JSONObject(raw)
             val pointArray = root.optJSONArray("points") ?: JSONArray()
-            routePoints = buildList {
+            val parsedRoutePoints = buildList {
                 for (i in 0 until pointArray.length()) {
                     val item = pointArray.optJSONObject(i) ?: continue
                     val lat = item.optDouble("lat", Double.NaN)
@@ -118,6 +118,8 @@ class NavigationTrackingService : Service() {
                     if (lat.isFinite() && lon.isFinite()) add(NavCoordinate(lat, lon))
                 }
             }
+            val routeChanged = parsedRoutePoints != routePoints
+            routePoints = parsedRoutePoints
             val maneuverArray = root.optJSONArray("maneuvers") ?: JSONArray()
             maneuvers = buildList {
                 for (i in 0 until maneuverArray.length()) {
@@ -133,7 +135,7 @@ class NavigationTrackingService : Service() {
             cameras = parseAlerts(root.optJSONArray("cameras"), "camera")
             reports = parseAlerts(root.optJSONArray("reports"), "report")
             speedLimitKmh = if (root.isNull("speed_limit")) null else root.optInt("speed_limit").takeIf { it in 10..200 }
-            if (resetProgress) {
+            if (resetProgress || routeChanged) {
                 nextManeuverIndex = 0
                 warnedIds.clear()
                 offRouteWarningActive = false
@@ -238,10 +240,8 @@ class NavigationTrackingService : Service() {
         val camera = cameras.firstOrNull { alert ->
             val key = "camera:" + alert.id
             val close = distanceMeters(current, alert.point) <= 750.0
-            val directionMatches = alert.bearing == null || angularDifference(
-                if (location.hasBearing()) location.bearing.toDouble() else 0.0,
-                alert.bearing
-            ) <= 85.0
+            val directionMatches = !location.hasBearing() || alert.bearing == null ||
+                angularDifference(location.bearing.toDouble(), alert.bearing) <= 85.0
             close && directionMatches && key !in warnedIds
         }
         if (camera != null) {
@@ -252,10 +252,8 @@ class NavigationTrackingService : Service() {
         val report = reports.firstOrNull { alert ->
             val key = "report:" + alert.id
             val close = distanceMeters(current, alert.point) <= 650.0
-            val directionMatches = alert.bearing == null || angularDifference(
-                if (location.hasBearing()) location.bearing.toDouble() else 0.0,
-                alert.bearing
-            ) <= 85.0
+            val directionMatches = !location.hasBearing() || alert.bearing == null ||
+                angularDifference(location.bearing.toDouble(), alert.bearing) <= 85.0
             close && directionMatches && key !in warnedIds
         }
         if (report != null) {
