@@ -18,8 +18,8 @@ enum class RoutePreference(
     BALANCED("Dengeli", "auto"),
     FASTEST("En hızlı", "auto", useTolls = 0.5, useHighways = 0.8),
     SHORTEST("En kısa", "auto", shortest = true),
-    TOLL_FREE("Ücretsiz yol", "auto", useTolls = 0.0),
-    NO_HIGHWAYS("Otoyolsuz", "auto", useHighways = 0.0),
+    TOLL_FREE("Ücretli yollardan kaçın", "auto", useTolls = 0.0),
+    NO_HIGHWAYS("Otoyollardan kaçın", "auto", useHighways = 0.0),
     MOTORCYCLE("Motosiklet", "motorcycle"),
     TRUCK("Kamyon", "truck")
 }
