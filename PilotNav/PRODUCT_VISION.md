@@ -19,7 +19,7 @@ PilotNav is not a Google Maps skin. It is a privacy-first driving platform that 
 - Multi-stop route optimization.
 - Route deviation detection and automatic recalculation.
 - Route context: tolls, highways, ferries, rough/unpaved sections and road access restrictions.
-- User-configurable fuel consumption and estimated trip fuel use.
+- User-configurable fuel consumption, manual fuel price and estimated trip fuel use/cost.
 
 ### Road safety
 - Fixed speed cameras from OpenStreetMap.
