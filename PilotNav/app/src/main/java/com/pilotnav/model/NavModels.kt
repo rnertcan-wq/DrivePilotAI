@@ -21,7 +21,7 @@ enum class RoutePreference(
     SHORTEST("En kısa", "auto", shortest = true),
     TOLL_FREE("Ücretli yollardan kaçın", "auto", useTolls = 0.0),
     NO_HIGHWAYS("Otoyollardan kaçın", "auto", useHighways = 0.0),
-    FUEL_SAVER("Yakıt tasarrufu", "auto", useTolls = 0.0, useHighways = 0.45, useDistance = 0.7),
+    FUEL_SAVER("Ekonomik rota", "auto", useTolls = 0.0, useHighways = 0.45, useDistance = 0.7),
     MOTORCYCLE("Motosiklet", "motorcycle"),
     TRUCK("Kamyon", "truck")
 }
