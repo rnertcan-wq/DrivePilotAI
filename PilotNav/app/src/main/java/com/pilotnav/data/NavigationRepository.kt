@@ -109,6 +109,7 @@ class NavigationRepository {
         } else {
             profileOptions.put("use_tolls", preference.useTolls)
             profileOptions.put("use_highways", preference.useHighways)
+            preference.useDistance?.let { profileOptions.put("use_distance", it) }
         }
         costingOptions.put(preference.costing, profileOptions)
 
