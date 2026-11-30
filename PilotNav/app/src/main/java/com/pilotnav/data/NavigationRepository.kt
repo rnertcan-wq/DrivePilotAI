@@ -39,13 +39,13 @@ class NavigationRepository {
                 val url = apiBase + "/v1/search?q=" +
                     URLEncoder.encode(query.trim(), StandardCharsets.UTF_8.name()) +
                     (bias?.let { "&lat=${it.latitude}&lon=${it.longitude}" } ?: "")
-                Request.Builder().url(url).header("User-Agent", "PilotNav/0.2 Android navigation").build()
+                Request.Builder().url(url).header("User-Agent", "PilotNav/0.3 Android navigation").build()
             } else {
                 val url = "https://photon.komoot.io/api/?q=" +
                     URLEncoder.encode(query.trim(), StandardCharsets.UTF_8.name()) +
                     "&limit=8&lang=tr" +
                     (bias?.let { "&lat=${it.latitude}&lon=${it.longitude}" } ?: "")
-                Request.Builder().url(url).header("User-Agent", "PilotNav/0.2 Android navigation")
+                Request.Builder().url(url).header("User-Agent", "PilotNav/0.3 Android navigation")
                     .header("Accept-Language", "tr").build()
             }
             val root = JSONObject(execute(request))
@@ -305,7 +305,7 @@ class NavigationRepository {
         val apiBase = BuildConfig.PILOTNAV_API_BASE_URL.trimEnd('/')
         val request = if (apiBase.isNotBlank()) {
             Request.Builder().url("$apiBase/v1/cameras?lat=${point.latitude}&lon=${point.longitude}&radius_m=$radiusMeters")
-                .header("User-Agent", "PilotNav/0.2 Android navigation").build()
+                .header("User-Agent", "PilotNav/0.3 Android navigation").build()
         } else {
             val query = "[out:json][timeout:20];(" +
                 "node(around:$radiusMeters,${point.latitude},${point.longitude})[\"highway\"=\"speed_camera\"];" +
@@ -313,7 +313,7 @@ class NavigationRepository {
                 ");out body;"
             Request.Builder().url("https://overpass-api.de/api/interpreter")
                 .post(okhttp3.FormBody.Builder().add("data", query).build())
-                .header("User-Agent", "PilotNav/0.2 Android navigation").build()
+                .header("User-Agent", "PilotNav/0.3 Android navigation").build()
         }
         val elements = JSONObject(execute(request)).optJSONArray("elements") ?: JSONArray()
         buildList {
@@ -336,13 +336,13 @@ class NavigationRepository {
         val request = if (apiBase.isNotBlank()) {
             Request.Builder().url(
                 apiBase + "/v1/road-context?lat=" + point.latitude + "&lon=" + point.longitude + "&radius_m=70"
-            ).header("User-Agent", "PilotNav/0.2 Android navigation").build()
+            ).header("User-Agent", "PilotNav/0.3 Android navigation").build()
         } else {
             val query = "[out:json][timeout:15];way(around:70," +
                 point.latitude + "," + point.longitude + ")[\"highway\"];out geom tags;"
             Request.Builder().url("https://overpass-api.de/api/interpreter")
                 .post(okhttp3.FormBody.Builder().add("data", query).build())
-                .header("User-Agent", "PilotNav/0.2 Android navigation").build()
+                .header("User-Agent", "PilotNav/0.3 Android navigation").build()
         }
         val ways = JSONObject(execute(request)).optJSONArray("elements") ?: JSONArray()
         var nearest: JSONObject? = null
