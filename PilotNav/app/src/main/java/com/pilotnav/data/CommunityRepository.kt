@@ -40,7 +40,7 @@ class CommunityRepository(context: Context) {
                     if (bearing != null) body.put("bearing", bearing)
                     val request = Request.Builder().url("$baseUrl/v1/reports")
                         .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                        .header("User-Agent", "PilotNav/0.2 Android navigation").build()
+                        .header("User-Agent", "PilotNav/0.3 Android navigation").build()
                     val result = JSONObject(execute(request))
                     val report = CommunityReport(
                         id = result.optString("id"),
@@ -68,7 +68,7 @@ class CommunityRepository(context: Context) {
         if (!isConnected) return@withContext local
         runCatching {
             val url = "$baseUrl/v1/reports/nearby?lat=${point.latitude}&lon=${point.longitude}&radius_km=8"
-            val root = JSONObject(execute(Request.Builder().url(url).header("User-Agent", "PilotNav/0.2 Android navigation").build()))
+            val root = JSONObject(execute(Request.Builder().url(url).header("User-Agent", "PilotNav/0.3 Android navigation").build()))
             val array = root.optJSONArray("reports") ?: JSONArray()
             val remote = buildList {
                 for (i in 0 until array.length()) {
@@ -103,7 +103,7 @@ class CommunityRepository(context: Context) {
                     .put("client_id", clientId)
                 val request = Request.Builder().url("$baseUrl/v1/traffic/samples")
                     .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                    .header("User-Agent", "PilotNav/0.2 Android navigation").build()
+                    .header("User-Agent", "PilotNav/0.3 Android navigation").build()
                 JSONObject(execute(request)).optBoolean("accepted", false)
             }.getOrDefault(false)
         }
@@ -112,7 +112,7 @@ class CommunityRepository(context: Context) {
         if (!isConnected) return@withContext emptyList()
         runCatching {
             val url = "$baseUrl/v1/traffic/nearby?lat=${point.latitude}&lon=${point.longitude}&radius_km=8"
-            val root = JSONObject(execute(Request.Builder().url(url).header("User-Agent", "PilotNav/0.2 Android navigation").build()))
+            val root = JSONObject(execute(Request.Builder().url(url).header("User-Agent", "PilotNav/0.3 Android navigation").build()))
             val array = root.optJSONArray("segments") ?: JSONArray()
             buildList {
                 for (i in 0 until array.length()) {
