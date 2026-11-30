@@ -122,6 +122,7 @@ class NavigationRepository {
             .put("turn_lanes", true)
         val useOptimizer = optimize && locations.size >= 4 && preference.costing == "auto"
         if (!useOptimizer && locations.size == 2) payload.put("alternates", 2)
+        var trafficApplied = false
         if (!useOptimizer && trafficCells.isNotEmpty()) {
             val factors = JSONArray()
             trafficCells.filter { it.deviceCount >= 3 && it.freshestSampleSeconds <= 480 }.forEach { cell ->
@@ -133,7 +134,10 @@ class NavigationRepository {
                 }
                 if (factor > 1.0) factors.put(trafficFactorFeature(cell, factor))
             }
-            if (factors.length() > 0) payload.put("linear_cost_factors", factors)
+            if (factors.length() > 0) {
+                payload.put("linear_cost_factors", factors)
+                trafficApplied = true
+            }
         }
 
         val endpointName = if (useOptimizer) "optimized_route" else "route"
@@ -151,6 +155,7 @@ class NavigationRepository {
             if (payload.has("linear_cost_factors") && (message.contains("HTTP 400") || message.contains("HTTP 422"))) {
                 // Some hosted Valhalla instances disable custom edge factors. Retry without them.
                 payload.remove("linear_cost_factors")
+                trafficApplied = false
                 execute(buildRouteRequest())
             } else {
                 throw error
@@ -170,7 +175,7 @@ class NavigationRepository {
             val message = root.optString("status_message").ifBlank { "Valhalla geçerli rota döndürmedi." }
             throw IOException(message)
         }
-        trips.mapNotNull { parseTrip(it, preference) }
+        trips.mapNotNull { parseTrip(it, preference, trafficApplied) }
     }
 
 
@@ -205,7 +210,7 @@ class NavigationRepository {
             .put("properties", JSONObject().put("factor", factor))
     }
 
-    private fun parseTrip(trip: JSONObject, preference: RoutePreference): RouteOption? {
+    private fun parseTrip(trip: JSONObject, preference: RoutePreference, trafficAdjusted: Boolean): RouteOption? {
         val summary = trip.optJSONObject("summary") ?: return null
         val legs = trip.optJSONArray("legs") ?: return null
         val allPoints = mutableListOf<GeoPoint>()
@@ -263,7 +268,8 @@ class NavigationRepository {
             maneuvers = allManeuvers,
             hasToll = summary.optBoolean("has_toll", false),
             hasHighway = summary.optBoolean("has_highway", false),
-            hasFerry = summary.optBoolean("has_ferry", false)
+            hasFerry = summary.optBoolean("has_ferry", false),
+            trafficAdjusted = trafficAdjusted
         )
     }
 
