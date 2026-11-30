@@ -543,7 +543,7 @@ fun NavigationScreen() {
                             else scope.launch {
                                 busy = true
                                 status = "Valhalla rota motoru hesaplıyor..."
-                                runCatching { navigation.routeVia(listOf(start) + viaStops.map { it.point } + listOf(end), routePreference, optimize = viaStops.size >= 2) }
+                                runCatching { navigation.routeVia(listOf(start) + viaStops.map { it.point } + listOf(end), routePreference, optimize = viaStops.size >= 2, trafficCells = trafficCells) }
                                     .onSuccess {
                                         routes = it
                                         routeIndex = 0
