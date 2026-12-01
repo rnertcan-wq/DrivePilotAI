@@ -41,6 +41,33 @@ jobs:
       - name: Build standalone PilotNav APK
         working-directory: PilotNav
         run: bash ./gradlew --no-daemon :app:assembleDebug
+      - name: Launch APK on Android 14 emulator
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            adb install -r PilotNav/app/build/outputs/apk/debug/app-debug.apk
+            adb logcat -c
+            adb shell am force-stop com.pilotnav
+            adb shell am start -W -n com.pilotnav/.MainActivity
+            sleep 20
+            PID="$(adb shell pidof com.pilotnav | tr -d '\r')"
+            if [ -z "$PID" ]; then
+              echo "PilotNav process exited after launch."
+              adb logcat -d -v threadtime | grep -E "FATAL EXCEPTION|AndroidRuntime|com.pilotnav" | tail -n 200 || true
+              exit 1
+            fi
+            CRASH_LOG="$(adb logcat -d -b crash -v threadtime)"
+            if echo "$CRASH_LOG" | grep -E "FATAL EXCEPTION|Process: com.pilotnav"; then
+              echo "PilotNav crashed during startup."
+              exit 1
+            fi
+            echo "PilotNav stayed alive on Android 14 emulator. PID=$PID"
       - uses: actions/upload-artifact@v4
         with:
           name: pilotnav-debug-apk
