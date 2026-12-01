@@ -11,6 +11,9 @@ import org.maplibre.android.module.http.HttpRequestUtil
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // MapLibre must be initialized before configuring its HTTP request utility.
+        MapLibre.getInstance(this)
         HttpRequestUtil.setOkHttpClient(
             OkHttpClient.Builder().addInterceptor { chain ->
                 val request = chain.request().newBuilder()
@@ -19,7 +22,7 @@ class MainActivity : ComponentActivity() {
                 chain.proceed(request)
             }.build()
         )
-        MapLibre.getInstance(this)
+
         setContent { NavigationScreen() }
     }
 }
