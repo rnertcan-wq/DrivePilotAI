@@ -852,7 +852,7 @@ private fun MapPanel(
 ) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val view = remember { MapView(context) }
+    val view = remember(context) { MapView(context).apply { onCreate(null) } }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var currentMarker by remember { mutableStateOf<Marker?>(null) }
     var destinationMarker by remember { mutableStateOf<Marker?>(null) }
@@ -865,7 +865,6 @@ private fun MapPanel(
     AndroidView(
         factory = {
             view.apply {
-                onCreate(null)
                 getMapAsync { ready ->
                     ready.setStyle(Style.Builder().fromUri("https://tiles.openfreemap.org/styles/liberty")) {
                         map = ready
@@ -888,12 +887,14 @@ private fun MapPanel(
                 Lifecycle.Event.ON_RESUME -> view.onResume()
                 Lifecycle.Event.ON_PAUSE -> view.onPause()
                 Lifecycle.Event.ON_STOP -> view.onStop()
-                Lifecycle.Event.ON_DESTROY -> view.onDestroy()
                 else -> Unit
             }
         }
         owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer) }
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            view.onDestroy()
+        }
     }
 
     LaunchedEffect(here, map, heading, navigating) {
