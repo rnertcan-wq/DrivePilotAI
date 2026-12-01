@@ -69,7 +69,7 @@ fun NavigationScreen() {
     val context = LocalContext.current
     val navigation = remember { NavigationRepository() }
     val community = remember { CommunityRepository(context) }
-    val offlineMaps = remember { OfflineMapRepository(context) }
+    val offlineMaps = remember(context) { lazy(LazyThreadSafetyMode.NONE) { OfflineMapRepository(context) } }
     val scope = rememberCoroutineScope()
     val preferences = remember { context.getSharedPreferences("pilotnav-settings", 0) }
 
@@ -123,7 +123,7 @@ fun NavigationScreen() {
     val tts = remember { TextToSpeech(context, null) }
     DisposableEffect(tts) { onDispose { tts.shutdown() } }
 
-    val fused = remember { LocationServices.getFusedLocationProviderClient(context) }
+    val fused = remember(context) { runCatching { LocationServices.getFusedLocationProviderClient(context) }.getOrNull() }
     val locationRequest = remember {
         LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 2_500L)
             .setMinUpdateDistanceMeters(4f).build()
@@ -168,24 +168,31 @@ fun NavigationScreen() {
         if (!granted) status = "Bildirim izni verilmedi. Android yine de sürüş hizmetini sistem görevlerinde gösterebilir."
     }
 
-    LaunchedEffect(locationOn, permitted) {
+    LaunchedEffect(locationOn, permitted, fused) {
         if (locationOn && permitted) {
+            val locationClient = fused
+            if (locationClient == null) {
+                status = "Google Play hizmetleri kullanılamıyor. Harita ve arama yine kullanılabilir."
+                return@LaunchedEffect
+            }
             try {
-                fused.lastLocation.addOnSuccessListener { location ->
+                locationClient.lastLocation.addOnSuccessListener { location ->
                     if (location != null) {
                         here = GeoPoint(location.latitude, location.longitude)
                         speedKmh = (location.speed * 3.6f).roundToInt().coerceAtLeast(0)
                         if (location.hasBearing()) heading = location.bearing
                     }
                 }
-                fused.requestLocationUpdates(locationRequest, locationCallback, Looper.getMainLooper())
+                locationClient.requestLocationUpdates(locationRequest, locationCallback, Looper.getMainLooper())
             } catch (_: SecurityException) {
                 status = "Konum izni gerekli."
+            } catch (_: RuntimeException) {
+                status = "Konum servisi başlatılamadı. Harita ve arama yine kullanılabilir."
             }
         }
     }
-    DisposableEffect(locationOn) {
-        onDispose { fused.removeLocationUpdates(locationCallback) }
+    DisposableEffect(locationOn, fused) {
+        onDispose { fused?.removeLocationUpdates(locationCallback) }
     }
 
     // Nearby road intelligence refreshes slowly to respect public OSM service limits.
@@ -443,9 +450,13 @@ fun NavigationScreen() {
                         if (point == null) status = "Çevrimdışı harita için önce konumunu aç."
                         else {
                             status = "Yakın bölgenin çevrimdışı haritası hazırlanıyor..."
-                            offlineMaps.downloadAround(point) {
-                                offlineProgress = it
-                                status = it.message
+                            runCatching {
+                                offlineMaps.value.downloadAround(point) {
+                                    offlineProgress = it
+                                    status = it.message
+                                }
+                            }.onFailure {
+                                status = "Çevrimdışı harita başlatılamadı: " + (it.message ?: "bilinmeyen hata")
                             }
                         }
                     },
