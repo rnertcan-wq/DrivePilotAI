@@ -21,6 +21,7 @@ import android.view.*;
 import android.widget.*;
 import java.io.*;
 import java.text.SimpleDateFormat;
+import java.text.Normalizer;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -258,7 +259,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Lo
         if(tts.speak(value,TextToSpeech.QUEUE_FLUSH,null,"vision-response")==TextToSpeech.ERROR){speaking=false;scheduleListen(500);}
     }
     private void handleVoice(String raw){
-        String s=raw.toLowerCase(new Locale("tr","TR")).replace('ı','i').trim();
+        String s=Normalizer.normalize(raw.toLowerCase(new Locale("tr","TR")).replace('ı','i'),Normalizer.Form.NFD).replaceAll("\\p{M}+","").replace("'","").trim();
         int wake=s.indexOf("hey vision");if(wake<0)wake=s.indexOf("hey vizyon");
         if(wake<0)return;
         s=s.substring(wake+(s.startsWith("hey vision",wake)?10:10)).trim();
@@ -353,10 +354,11 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Lo
                     handleDetections(detections,bitmap.getWidth(),bitmap.getHeight());
                 }
                 if(ocrEnabled&&textRecognizer!=null&&now-lastOcrAt>1600){
-                    lastOcrAt=now;Bitmap ocrBitmap=bitmap;
+                    lastOcrAt=now;Bitmap ocrBitmap=bitmap.copy(Bitmap.Config.ARGB_8888,false);
                     textRecognizer.process(InputImage.fromBitmap(ocrBitmap,0))
                         .addOnSuccessListener(result->handleOcr(result))
-                        .addOnFailureListener(e->main.post(()->cameraStatus.setText("Tabela OCR hatası.")));
+                        .addOnFailureListener(e->main.post(()->cameraStatus.setText("Tabela OCR hatası.")))
+                        .addOnCompleteListener(task->ocrBitmap.recycle());
                 }
             }catch(Exception e){main.post(()->analysisStatus.setText("Görüntü analizi hatası."));}
             finally{if(bitmap!=null&&!bitmap.isRecycled())bitmap.recycle();frameBusy.set(false);}
@@ -437,7 +439,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Lo
             if(dir.getUsableSpace()<300L*1024*1024)throw new IOException("storage low");
             currentVideo=new File(dir,"VISION_"+new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.US).format(new Date())+".mp4");
             Camera.Parameters p=camera.getParameters();Camera.Size best=null;
-            for(Camera.Size s:p.getSupportedVideoSizes()){if(s.width<=1280&&s.height<=720&&(best==null||s.width*s.height>best.width*best.height))best=s;}
+            List<Camera.Size> videoSizes=p.getSupportedVideoSizes();
+            if(videoSizes!=null)for(Camera.Size s:videoSizes){if(s.width<=1280&&s.height<=720&&(best==null||s.width*s.height>best.width*best.height))best=s;}
             if(best==null)best=p.getPreviewSize();
             camera.setPreviewCallback(null);camera.unlock();
             recorder=new MediaRecorder();recorder.setCamera(camera);
@@ -485,7 +488,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Lo
     }
     @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
         super.onRequestPermissionsResult(request,permissions,results);
-        if(request==10&&granted(Manifest.permission.ACCESS_FINE_LOCATION))startGps();
+        if(request==10&&(granted(Manifest.permission.ACCESS_FINE_LOCATION)||granted(Manifest.permission.ACCESS_COARSE_LOCATION)))startGps();
         if(request==11&&granted(Manifest.permission.RECORD_AUDIO))requestVoice();
         if(request==12&&granted(Manifest.permission.READ_CONTACTS))say("Aramak istediğin kişinin adını söyle.");
         if(request==13&&granted(Manifest.permission.CAMERA))requestCamera();
