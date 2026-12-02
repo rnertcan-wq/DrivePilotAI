@@ -1,0 +1,71 @@
+name: VISION Drive Android build
+
+on:
+  push:
+    branches:
+      - vision-drive-rebuild
+    paths:
+      - 'vision-drive/**'
+      - '.github/workflows/vision-drive-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: vision-drive-rebuild
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Download official TFLite object detector
+        working-directory: vision-drive/app/src/main
+        run: |
+          mkdir -p assets
+          curl --fail --location --retry 4 --retry-delay 2 \
+            https://storage.googleapis.com/download.tensorflow.org/models/tflite/task_library/object_detection/android/lite-model_ssd_mobilenet_v1_1_metadata_2.tflite \
+            --output assets/mobilenetv1.tflite
+          test -s assets/mobilenetv1.tflite
+
+      - name: Build debug APK
+        working-directory: vision-drive
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VISION-Drive-debug
+          path: vision-drive/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish test APK release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: vision-drive-v0.2-${{ github.run_number }}
+          name: VISION Drive 0.2 (test APK)
+          body: |
+            Automated debug build of VISION Drive.
+            Test only. Not a certified ADAS system.
+          files: vision-drive/app/build/outputs/apk/debug/app-debug.apk
+          fail_on_unmatched_files: true
