@@ -29,7 +29,6 @@ import androidx.camera.video.Recording
 import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.video.Recorder
-import androidx.camera.video.OutputOptions
 import androidx.core.content.ContextCompat
 import java.io.File
 import java.text.SimpleDateFormat
@@ -203,32 +202,37 @@ class DashcamActivity : ComponentActivity() {
 
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val name = "PILOT_DASHCAM_$stamp.mp4"
-        val outputOptions: OutputOptions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Video.Media.DISPLAY_NAME, name)
-                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                put(
-                    MediaStore.Video.Media.RELATIVE_PATH,
-                    "${Environment.DIRECTORY_MOVIES}/PILOT"
-                )
-            }
-            MediaStoreOutputOptions.Builder(
-                contentResolver,
-                MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-            ).setContentValues(values).build()
-        } else {
-            val directory = File(
-                getExternalFilesDir(Environment.DIRECTORY_MOVIES),
-                "PILOT"
-            ).apply { mkdirs() }
-            FileOutputOptions.Builder(File(directory, name)).build()
-        }
-
         runCatching {
-            var pending = capture.output.prepareRecording(this, outputOptions)
-            if (audioPermissionGranted) pending = pending.withAudioEnabled()
+            val pending = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Video.Media.DISPLAY_NAME, name)
+                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                    put(
+                        MediaStore.Video.Media.RELATIVE_PATH,
+                        "${Environment.DIRECTORY_MOVIES}/PILOT"
+                    )
+                }
+                val mediaStoreOptions = MediaStoreOutputOptions.Builder(
+                    contentResolver,
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                ).setContentValues(values).build()
+                capture.output.prepareRecording(this, mediaStoreOptions)
+            } else {
+                val directory = File(
+                    getExternalFilesDir(Environment.DIRECTORY_MOVIES),
+                    "PILOT"
+                ).apply { mkdirs() }
+                val fileOptions = FileOutputOptions.Builder(File(directory, name)).build()
+                capture.output.prepareRecording(this, fileOptions)
+            }
 
-            recording = pending.start(ContextCompat.getMainExecutor(this)) { event ->
+            val recordingRequest = if (audioPermissionGranted) {
+                pending.withAudioEnabled()
+            } else {
+                pending
+            }
+
+            recording = recordingRequest.start(ContextCompat.getMainExecutor(this)) { event ->
                 when (event) {
                     is VideoRecordEvent.Start -> statusView.text = "KAYITTA • $name"
                     is VideoRecordEvent.Finalize -> {
