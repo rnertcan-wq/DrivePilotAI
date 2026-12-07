@@ -32,12 +32,11 @@ object PilotCommandRouter {
             if (query.isNotBlank()) return PilotAction.WebSearch(query)
         }
 
-        if (normalized.startsWith("navigasyon ") ||
-            normalized.startsWith("yol tarifi ") ||
-            normalized.startsWith("beni gotur ") ||
-            normalized.startsWith("rota olustur ")
-        ) {
-            val destination = raw.substringAfter(' ').trim()
+        val navigationPrefixes = listOf(
+            "navigasyon ", "yol tarifi ", "beni gotur ", "rota olustur "
+        )
+        navigationPrefixes.firstOrNull { normalized.startsWith(it) }?.let { prefix ->
+            val destination = raw.drop(prefix.length).trim()
             if (destination.isNotBlank()) return PilotAction.Navigate(destination)
         }
 
@@ -49,16 +48,12 @@ object PilotCommandRouter {
         }
 
         if (normalized.startsWith("whatsapp") && containsSendVerb(normalized)) {
-            val message = raw.substringAfter(' ', "").trim()
-                .removePrefix("mesaj gönder").trim()
-                .ifBlank { raw }
+            val message = extractMessage(raw, normalized).ifBlank { raw }
             return PilotAction.ShareMessage(MessagingApp.WHATSAPP, message)
         }
 
         if (normalized.startsWith("telegram") && containsSendVerb(normalized)) {
-            val message = raw.substringAfter(' ', "").trim()
-                .removePrefix("mesaj gönder").trim()
-                .ifBlank { raw }
+            val message = extractMessage(raw, normalized).ifBlank { raw }
             return PilotAction.ShareMessage(MessagingApp.TELEGRAM, message)
         }
 
@@ -99,6 +94,13 @@ object PilotCommandRouter {
 
     private fun containsSendVerb(value: String): Boolean =
         listOf("gonder", "yolla", "mesaj yaz", "mesaj gonder").any(value::contains)
+
+    private fun extractMessage(raw: String, normalized: String): String {
+        val markers = listOf("mesaj gonder", "mesaj yaz", "gonder", "yolla")
+        val marker = markers.firstOrNull { normalized.contains(it) } ?: return raw
+        val index = normalized.indexOf(marker)
+        return raw.drop(index + marker.length).trim().trimStart(':', '-', ' ')
+    }
 
     private fun normalize(value: String): String =
         value.lowercase(Locale.forLanguageTag("tr-TR"))
