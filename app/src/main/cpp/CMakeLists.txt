@@ -21,9 +21,7 @@ set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
 
 FetchContent_Declare(
     llama_cpp
-    GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git
-    GIT_TAG 5c28615b8266246ce5859320fad5ca622682e4aa
-    GIT_SHALLOW TRUE
+    URL https://github.com/ggml-org/llama.cpp/archive/5c28615b8266246ce5859320fad5ca622682e4aa.tar.gz
 )
 FetchContent_MakeAvailable(llama_cpp)
 
