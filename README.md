@@ -81,3 +81,5 @@ macOS / Linux:
 ```
 
 The CI workflow compiles the Kotlin app and llama.cpp native arm64 library, runs JVM unit tests, then publishes the debug APK as a GitHub Actions artifact.
+
+See [the physical-device acceptance test plan](docs/DEVICE_TEST_PLAN.md) before using microphone or camera features in a vehicle.
