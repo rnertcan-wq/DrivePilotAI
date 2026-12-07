@@ -102,9 +102,9 @@ class MainActivity : ComponentActivity() {
             fun speak(text: String) {
                 if (text.isBlank()) return
                 if (isListening) {
-                    startService(
-                        Intent(this@MainActivity, PilotVoiceService::class.java)
-                            .setAction(PilotVoiceService.ACTION_SPEAK_TEXT)
+                    sendBroadcast(
+                        Intent(PilotVoiceService.ACTION_SPEAK_TEXT)
+                            .setPackage(packageName)
                             .putExtra(PilotVoiceService.EXTRA_SPEAK_TEXT, text)
                     )
                 } else if (ttsReady) {
