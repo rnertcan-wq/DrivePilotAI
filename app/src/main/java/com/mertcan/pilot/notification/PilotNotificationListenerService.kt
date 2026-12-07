@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.service.notification.NotificationListenerService
 import android.speech.tts.TextToSpeech
+import com.mertcan.pilot.core.voice.PilotVoiceService
 import android.service.notification.StatusBarNotification
 import org.json.JSONArray
 import org.json.JSONObject
@@ -64,7 +65,18 @@ class PilotNotificationListenerService : NotificationListenerService() {
             val spoken = listOf(appName, title, text)
                 .filter { it.isNotBlank() }
                 .joinToString(". ")
-            if (ttsReady && spoken.isNotBlank()) {
+            val voiceServiceActive = getSharedPreferences(
+                PilotVoiceService.VOICE_STATE_PREFS,
+                MODE_PRIVATE
+            ).getBoolean(PilotVoiceService.KEY_VOICE_ACTIVE, false)
+
+            if (spoken.isNotBlank() && voiceServiceActive) {
+                sendBroadcast(
+                    Intent(PilotVoiceService.ACTION_SPEAK_TEXT)
+                        .setPackage(packageName)
+                        .putExtra(PilotVoiceService.EXTRA_SPEAK_TEXT, spoken)
+                )
+            } else if (ttsReady && spoken.isNotBlank()) {
                 textToSpeech?.speak(
                     spoken,
                     TextToSpeech.QUEUE_ADD,
