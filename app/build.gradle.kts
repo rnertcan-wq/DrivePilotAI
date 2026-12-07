@@ -132,6 +132,7 @@ dependencies {
     implementation("org.jsoup:jsoup:1.20.1")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:5.1.0")
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
