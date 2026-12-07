@@ -23,11 +23,9 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 import kotlin.coroutines.coroutineContext
-import org.json.JSONObject
 
 class ModelDownloadWorker(
     appContext: Context,
@@ -76,7 +74,6 @@ class ModelDownloadWorker(
 
                 when (asset.kind) {
                     ModelAssetKind.FILE -> Unit
-                    ModelAssetKind.EMA_CONFIG -> validateEmaConfig(file)
                     ModelAssetKind.VOSK_ARCHIVE -> {
                         extractVoskArchive(file)
                         file.delete()
@@ -279,40 +276,7 @@ class ModelDownloadWorker(
             if (!sha256(file).equals(expected, ignoreCase = true)) return false
         }
 
-        if (asset.kind == ModelAssetKind.EMA_CONFIG) {
-            return runCatching { validateEmaConfig(file) }.isSuccess
-        }
-
         return true
-    }
-
-    private fun validateEmaConfig(file: File) {
-        val json = JSONObject(file.readText())
-        require(json.optString("model") == "canberkkkkkk/ema-lightning") {
-            "EMA Lightning config model identity is not recognized."
-        }
-        require(json.optInt("sample_rate") == 48_000) {
-            "EMA Lightning config sample rate is not 48 kHz."
-        }
-
-        val entries = json.optJSONArray("files")
-            ?: throw IllegalArgumentException("EMA Lightning config has no file manifest.")
-
-        val remoteHashes = buildMap {
-            for (index in 0 until entries.length()) {
-                val item = entries.getJSONObject(index)
-                put(item.getString("file"), item.getString("sha256"))
-            }
-        }
-
-        ModelCatalog.assets
-            .filter { it.id.startsWith("ema_") && it.kind == ModelAssetKind.FILE }
-            .forEach { asset ->
-                val fileName = File(asset.relativePath).name
-                require(remoteHashes[fileName].equals(asset.sha256, ignoreCase = true)) {
-                    "EMA Lightning upstream manifest changed for $fileName."
-                }
-            }
     }
 
     private fun extractVoskArchive(archive: File) {
@@ -395,7 +359,7 @@ class ModelDownloadWorker(
             }
         }
         return digest.digest().joinToString("") { byte ->
-            "%02x".format(Locale.ROOT, byte.toInt() and 0xff)
+            "%02x".format(byte.toInt() and 0xff)
         }
     }
 
