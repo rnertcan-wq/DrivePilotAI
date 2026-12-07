@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.work.WorkManager
 import com.mertcan.pilot.agent.MediaCommand
 import com.mertcan.pilot.agent.MessagingApp
 import com.mertcan.pilot.agent.PilotAction
@@ -38,8 +39,10 @@ import com.mertcan.pilot.notification.PilotNotificationListenerService
 import com.mertcan.pilot.setup.ModelBootstrapper
 import com.mertcan.pilot.web.WebSearchRepository
 import com.mertcan.pilot.web.WebSearchResult
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.util.Locale
 
@@ -415,10 +418,25 @@ class MainActivity : ComponentActivity() {
                     } else if (!localAi.isModelDownloaded()) {
                         val state = getSharedPreferences("pilot_local_ai_setup_v2", MODE_PRIVATE)
                             .getString("state", "QUEUED")
-                        modelStatus = when (state) {
-                            "RUNNING" -> "Yerel modeller indiriliyor • Wi-Fi bağlantısı açık kalmalı"
-                            "FAILED" -> "Model kurulumu başarısız • Uygulamayı yeniden açarak tekrar dene"
-                            else -> "İlk kurulum bekleniyor • Wi-Fi üzerinden yaklaşık 520 MB"
+                        val workInfo = withContext(Dispatchers.IO) {
+                            runCatching {
+                                WorkManager.getInstance(applicationContext)
+                                    .getWorkInfosForUniqueWork(ModelBootstrapper.WORK_NAME)
+                                    .get()
+                                    .firstOrNull()
+                            }.getOrNull()
+                        }
+                        val assetName = workInfo?.progress?.getString("assetName")
+                        val assetProgress = workInfo?.progress?.getInt("assetProgress", -1) ?: -1
+                        modelStatus = when {
+                            state == "FAILED" ->
+                                "Model kurulumu başarısız • Uygulamayı yeniden açarak tekrar dene"
+                            assetName != null && assetProgress >= 0 ->
+                                "İndiriliyor: $assetName • %$assetProgress"
+                            state == "RUNNING" ->
+                                "Yerel modeller indiriliyor • Wi-Fi bağlantısı açık kalmalı"
+                            else ->
+                                "İlk kurulum bekleniyor • Wi-Fi üzerinden yaklaşık 520 MB"
                         }
                     }
                     notificationAccessEnabled = hasNotificationAccess()
