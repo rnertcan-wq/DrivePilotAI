@@ -343,9 +343,9 @@ class ModelDownloadWorker(
     }
 
     private fun isVoskModelDirectory(directory: File): Boolean {
-        return File(directory, "final.mdl").isFile &&
-            File(directory, "Gr.fst").isFile &&
-            File(directory, "HCLr.fst").isFile
+        return File(directory, "am/final.mdl").isFile &&
+            File(directory, "graph/Gr.fst").isFile &&
+            File(directory, "graph/HCLr.fst").isFile
     }
 
     private fun sha256(file: File): String {
@@ -445,7 +445,7 @@ class ModelDownloadWorker(
     }
 
     companion object {
-        private const val PREFS_NAME = "pilot_local_ai_setup"
+        private const val PREFS_NAME = "pilot_local_ai_setup_v2"
         private const val KEY_STATE = "state"
         private const val KEY_MODELS_READY = "models_ready"
         private const val CHANNEL_ID = "pilot_model_setup"
