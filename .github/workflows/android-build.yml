@@ -1,3 +1,4 @@
+# Keep native CMake + Kotlin tests on every feature-branch update.
 name: Android Build
 
 on:
