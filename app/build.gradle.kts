@@ -80,5 +80,14 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 
+    // First-run local AI model bootstrap.
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.okhttp)
+    implementation(libs.kotlinx.coroutines.android)
+
+    // On-device Turkish speech recognition and Turkish LiteRT TTS runtime.
+    implementation("com.alphacephei:vosk-android:0.3.75")
+    implementation("com.google.ai.edge.litert:litert:2.2.0")
+
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
