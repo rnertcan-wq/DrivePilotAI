@@ -307,9 +307,9 @@ class PilotVoiceService : Service() {
             .trim()
 
     private fun isVoskModelReady(directory: File): Boolean =
-        File(directory, "am/final.mdl").isFile &&
-            File(directory, "graph/Gr.fst").isFile &&
-            File(directory, "graph/HCLr.fst").isFile
+        File(directory, "final.mdl").isFile &&
+            File(directory, "Gr.fst").isFile &&
+            File(directory, "HCLr.fst").isFile
 
     private fun sendPilotBroadcast(action: String, extras: Intent.() -> Unit = {}) {
         sendBroadcast(Intent(action).setPackage(packageName).apply(extras))
