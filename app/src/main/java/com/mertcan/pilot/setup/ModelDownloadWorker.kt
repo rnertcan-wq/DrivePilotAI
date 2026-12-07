@@ -14,6 +14,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -26,7 +27,6 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipFile
-import kotlin.coroutines.coroutineContext
 
 class ModelDownloadWorker(
     appContext: Context,
@@ -63,7 +63,7 @@ class ModelDownloadWorker(
             var completedAssets = 0
 
             ModelCatalog.assets.forEach { asset ->
-                coroutineContext.ensureActive()
+                currentCoroutineContext().ensureActive()
 
                 if (asset.kind == ModelAssetKind.VOSK_ARCHIVE && isVoskInstalled()) {
                     completedAssets++
