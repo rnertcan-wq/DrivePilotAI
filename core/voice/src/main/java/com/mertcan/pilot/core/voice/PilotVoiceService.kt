@@ -242,6 +242,7 @@ class PilotVoiceService : Service() {
         }
 
         speaking = true
+        runCatching { audioRecord?.stop() }
         mainHandler.post {
             textToSpeech?.speak(
                 message,
