@@ -25,6 +25,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +56,7 @@ fun PilotHomeScreen(
     isListening: Boolean,
     isBusy: Boolean,
     notificationAccessEnabled: Boolean,
+    readNotificationsAloud: Boolean,
     homeAddress: String,
     workAddress: String,
     onInputChange: (String) -> Unit,
@@ -63,6 +65,7 @@ fun PilotHomeScreen(
     onVoiceToggle: () -> Unit,
     onOpenResult: (String) -> Unit,
     onOpenNotificationSettings: () -> Unit,
+    onReadNotificationsAloudChange: (Boolean) -> Unit,
     onSaveLocations: (String, String) -> Unit,
     onOpenDashcam: () -> Unit,
     onOpenDriverMonitor: () -> Unit
@@ -181,6 +184,37 @@ fun PilotHomeScreen(
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Text("SÜRÜCÜ TAKİBİ", fontSize = 9.sp)
+                }
+            }
+
+            if (notificationAccessEnabled) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = PilotColors.Surface),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Gelen mesajları sesli oku",
+                                color = PilotColors.TextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                "WhatsApp ve Telegram bildirimleri geldiğinde Türkçe seslendir.",
+                                color = PilotColors.TextSecondary,
+                                fontSize = 10.sp
+                            )
+                        }
+                        Switch(
+                            checked = readNotificationsAloud,
+                            onCheckedChange = onReadNotificationsAloudChange
+                        )
+                    }
                 }
             }
 
