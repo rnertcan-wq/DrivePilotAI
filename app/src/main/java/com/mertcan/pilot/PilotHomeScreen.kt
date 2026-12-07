@@ -63,7 +63,9 @@ fun PilotHomeScreen(
     onVoiceToggle: () -> Unit,
     onOpenResult: (String) -> Unit,
     onOpenNotificationSettings: () -> Unit,
-    onSaveLocations: (String, String) -> Unit
+    onSaveLocations: (String, String) -> Unit,
+    onOpenDashcam: () -> Unit,
+    onOpenDriverMonitor: () -> Unit
 ) {
     var showLocationDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var homeDraft by androidx.compose.runtime.remember(homeAddress) { androidx.compose.runtime.mutableStateOf(homeAddress) }
@@ -159,6 +161,26 @@ fun PilotHomeScreen(
                         color = PilotColors.TextSecondary,
                         fontSize = 11.sp
                     )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onOpenDashcam,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("DASHCAM", fontSize = 9.sp)
+                }
+                OutlinedButton(
+                    onClick = onOpenDriverMonitor,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("SÜRÜCÜ TAKİBİ", fontSize = 9.sp)
                 }
             }
 
