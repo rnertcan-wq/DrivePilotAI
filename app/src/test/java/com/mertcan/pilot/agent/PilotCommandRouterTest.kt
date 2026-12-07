@@ -43,6 +43,14 @@ class PilotCommandRouterTest {
     }
 
     @Test
+    fun smsCommandExtractsNumberAndBody() {
+        val action = PilotCommandRouter.route("SMS gönder 05551234567: Merhaba")
+        assertTrue(action is PilotAction.SendSms)
+        assertEquals("05551234567", (action as PilotAction.SendSms).number)
+        assertEquals("Merhaba", action.message)
+    }
+
+    @Test
     fun mediaAndMessageReadCommandsAreRecognized() {
         assertEquals(
             PilotAction.MediaControl(MediaCommand.NEXT),
