@@ -29,22 +29,33 @@ class WebSearchRepository(
             require(query.isNotBlank()) { "Arama metni boş olamaz." }
 
             val encoded = URLEncoder.encode(query.trim(), StandardCharsets.UTF_8.name())
-            val request = Request.Builder()
-                .url("https://html.duckduckgo.com/html/?q=$encoded")
-                .header("User-Agent", USER_AGENT)
-                .header("Accept-Language", "tr-TR,tr;q=0.9,en;q=0.6")
-                .header("Accept", "text/html,application/xhtml+xml")
-                .get()
-                .build()
-
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw IllegalStateException("Web araması HTTP ${response.code} yanıtı verdi.")
+            fun fetch(url: String): String {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", USER_AGENT)
+                    .header("Accept-Language", "tr-TR,tr;q=0.9,en;q=0.6")
+                    .header("Accept", "text/html,application/xhtml+xml")
+                    .get()
+                    .build()
+                return client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw IllegalStateException("Web araması HTTP ${response.code} yanıtı verdi.")
+                    }
+                    response.body?.string().orEmpty()
                 }
-                val html = response.body?.string().orEmpty()
-                if (html.isBlank()) throw IllegalStateException("Arama motorundan boş yanıt geldi.")
-                WebSearchParser.parse(html, limit)
             }
+
+            val primaryHtml = fetch("https://html.duckduckgo.com/html/?q=$encoded")
+            val primaryResults = WebSearchParser.parse(primaryHtml, limit)
+            if (primaryResults.isNotEmpty()) return@withContext primaryResults
+
+            // The lightweight endpoint is a fallback for mobile networks that challenge the main HTML endpoint.
+            val liteHtml = fetch("https://lite.duckduckgo.com/lite/?q=$encoded")
+            val liteResults = WebSearchParser.parse(liteHtml, limit)
+            if (liteResults.isEmpty()) {
+                throw IllegalStateException("Arama motoru sonuç döndürmedi. Biraz sonra tekrar dene.")
+            }
+            liteResults
         }
 
     companion object {
@@ -56,13 +67,17 @@ class WebSearchRepository(
 internal object WebSearchParser {
     fun parse(html: String, limit: Int = 8): List<WebSearchResult> {
         val document = Jsoup.parse(html)
-        return document.select("div.result")
-            .mapNotNull { result ->
-                val anchor = result.selectFirst("a.result__a") ?: return@mapNotNull null
+        return document.select("a.result__a, a.result-link")
+            .mapNotNull { anchor ->
+                val result = anchor.closest("div.result")
+                    ?: anchor.closest("tr")
+                    ?: anchor.parent()
                 val title = anchor.text().trim()
                 val rawUrl = anchor.absUrl("href").ifBlank { anchor.attr("href") }
                 val url = resolveTarget(rawUrl)
-                val snippet = result.selectFirst(".result__snippet")?.text()?.trim().orEmpty()
+                val snippet = result.selectFirst(
+                    ".result__snippet, .result-snippet, .result-snippet__body"
+                )?.text()?.trim().orEmpty()
 
                 if (title.isBlank() || !url.startsWith("https://") && !url.startsWith("http://")) {
                     null
