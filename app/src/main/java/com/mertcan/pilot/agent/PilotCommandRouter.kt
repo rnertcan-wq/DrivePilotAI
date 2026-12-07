@@ -15,7 +15,7 @@ sealed interface PilotAction {
 }
 
 enum class MessagingApp { WHATSAPP, TELEGRAM }
-enum class TargetApp { SPOTIFY, YOUTUBE_MUSIC, GOOGLE_MAPS }
+enum class TargetApp { SPOTIFY, YOUTUBE_MUSIC, GOOGLE_MAPS, BLUETOOTH_SETTINGS }
 enum class MediaCommand { PLAY, PAUSE, NEXT, PREVIOUS }
 
 object PilotCommandRouter {
@@ -90,6 +90,10 @@ object PilotCommandRouter {
         if (normalized.startsWith("ara ") || normalized.startsWith("telefon et ")) {
             val query = raw.substringAfter(' ').trim()
             if (query.isNotBlank()) return PilotAction.Dial(query)
+        }
+
+        if (normalized.contains("bluetooth ac") || normalized.contains("araca baglan")) {
+            return PilotAction.OpenApp(TargetApp.BLUETOOTH_SETTINGS)
         }
 
         if (normalized.contains("spotify ac") || normalized == "spotify") {
