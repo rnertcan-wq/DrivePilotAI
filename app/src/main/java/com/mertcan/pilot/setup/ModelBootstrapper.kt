@@ -14,8 +14,8 @@ import java.util.concurrent.TimeUnit
  * UNMETERED keeps the large first-run download off mobile data.
  */
 object ModelBootstrapper {
-    const val WORK_NAME = "pilot-local-ai-models-v1"
-    private const val PREFS_NAME = "pilot_local_ai_setup"
+    const val WORK_NAME = "pilot-local-ai-models-v2"
+    private const val PREFS_NAME = "pilot_local_ai_setup_v2"
     private const val KEY_STATE = "state"
 
     fun enqueueIfNeeded(context: Context) {
