@@ -183,7 +183,7 @@ fun PilotHomeScreen(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("SÜRÜCÜ TAKİBİ", fontSize = 9.sp)
+                    Text("HEY VISION", fontSize = 9.sp)
                 }
             }
 
