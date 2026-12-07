@@ -343,9 +343,9 @@ class ModelDownloadWorker(
     }
 
     private fun isVoskModelDirectory(directory: File): Boolean {
-        return File(directory, "am/final.mdl").isFile &&
-            File(directory, "graph/Gr.fst").isFile &&
-            File(directory, "graph/HCLr.fst").isFile
+        return File(directory, "final.mdl").isFile &&
+            File(directory, "Gr.fst").isFile &&
+            File(directory, "HCLr.fst").isFile
     }
 
     private fun sha256(file: File): String {
