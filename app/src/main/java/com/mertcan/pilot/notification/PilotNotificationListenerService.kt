@@ -31,9 +31,16 @@ class PilotNotificationListenerService : NotificationListenerService() {
 
         val extras = sbn.notification.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val messagingStyleText = extras
+            .getParcelableArray(Notification.EXTRA_MESSAGES)
+            ?.lastOrNull()
+            ?.let { it as? Notification.MessagingStyle.Message }
+            ?.text
+
         val text = (
             extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
                 ?: extras.getCharSequence(Notification.EXTRA_TEXT)
+                ?: messagingStyleText
             )?.toString()?.trim().orEmpty()
 
         if (title.isBlank() && text.isBlank()) return
