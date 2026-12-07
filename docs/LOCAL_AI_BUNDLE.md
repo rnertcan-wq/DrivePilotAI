@@ -7,7 +7,7 @@
 3. The worker downloads model assets sequentially into `filesDir/pilot-models`.
 4. Qwen3 partial downloads resume with HTTP Range when supported and are verified against a pinned SHA-256 digest.
 5. The Vosk archive is extracted with canonical-path checks and a 120 MiB expanded-size ceiling.
-6. The extracted Vosk directory is checked for `am/final.mdl`, `graph/Gr.fst` and `graph/HCLr.fst`.
+6. The extracted Vosk directory is checked for `final.mdl`, `Gr.fst` and `HCLr.fst` in the archive's root model folder (the legacy layout used by this Turkish model).
 7. The setup state is persisted as `QUEUED`, `RUNNING`, `READY` or `FAILED`.
 
 ## Installed paths
