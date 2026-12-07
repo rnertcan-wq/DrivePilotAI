@@ -55,7 +55,7 @@ The voice listener uses Vosk locally. Speech output uses the Turkish voice insta
 
 ## Safety boundary
 
-PILOT is an assistant, not an autonomous driving system. The current branch does not provide validated collision avoidance, lane keeping, fatigue diagnosis, or simultaneous front/rear dashcam recording. Those functions must not be represented as production-ready until their camera pipelines, permissions, on-device models, vehicle testing and safety validation are completed.
+PILOT is an assistant, not an autonomous driving system. Dashcam records one selected camera at a time; it does not record front and rear simultaneously. Driver attention only raises a basic alert after a sustained eye-closure estimate. It is not a fatigue diagnosis and can produce false positives or miss real fatigue. Collision avoidance, lane keeping, blind-spot detection and vehicle-speed-aware ADAS are not implemented. Do not rely on PILOT for safety-critical driving decisions.
 
 ## Build
 
