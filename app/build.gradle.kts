@@ -10,8 +10,30 @@ android {
     namespace = "com.mertcan.pilot"
     compileSdk = 36
 
+    ndkVersion = "29.0.13113456"
+
     defaultConfig {
         applicationId = "com.mertcan.pilot"
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf(
+                    "-DCMAKE_BUILD_TYPE=Release",
+                    "-DBUILD_SHARED_LIBS=ON",
+                    "-DLLAMA_BUILD_COMMON=OFF",
+                    "-DLLAMA_BUILD_TESTS=OFF",
+                    "-DLLAMA_BUILD_EXAMPLES=OFF",
+                    "-DLLAMA_BUILD_SERVER=OFF",
+                    "-DLLAMA_OPENSSL=OFF",
+                    "-DGGML_NATIVE=OFF",
+                    "-DGGML_OPENMP=OFF",
+                    "-DGGML_LLAMAFILE=OFF",
+                    "-DGGML_BACKEND_DL=OFF"
+                )
+            }
+        }
         minSdk = 26
         targetSdk = 36
         versionCode = 1
@@ -45,6 +67,19 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.31.6"
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
     }
 }
 
@@ -85,9 +120,13 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.android)
 
-    // On-device Turkish speech recognition and Turkish LiteRT TTS runtime.
+    // Offline Turkish speech recognition.
     implementation("com.alphacephei:vosk-android:0.3.75")
-    implementation("com.google.ai.edge.litert:litert:2.2.0")
+
+    // HTML parsing for the keyless DuckDuckGo web-search adapter.
+    implementation("org.jsoup:jsoup:1.20.1")
+
+    testImplementation("junit:junit:4.13.2")
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
