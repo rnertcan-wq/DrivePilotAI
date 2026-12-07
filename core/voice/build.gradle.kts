@@ -24,4 +24,6 @@ android {
 dependencies {
     implementation(project(":core:common"))
     implementation(libs.androidx.core.ktx)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation("com.alphacephei:vosk-android:0.3.75")
 }
