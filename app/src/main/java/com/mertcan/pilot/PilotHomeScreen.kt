@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -24,6 +25,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,13 +55,20 @@ fun PilotHomeScreen(
     isListening: Boolean,
     isBusy: Boolean,
     notificationAccessEnabled: Boolean,
+    homeAddress: String,
+    workAddress: String,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
     onWebSearch: () -> Unit,
     onVoiceToggle: () -> Unit,
     onOpenResult: (String) -> Unit,
-    onOpenNotificationSettings: () -> Unit
+    onOpenNotificationSettings: () -> Unit,
+    onSaveLocations: (String, String) -> Unit
 ) {
+    var showLocationDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var homeDraft by androidx.compose.runtime.remember(homeAddress) { androidx.compose.runtime.mutableStateOf(homeAddress) }
+    var workDraft by androidx.compose.runtime.remember(workAddress) { androidx.compose.runtime.mutableStateOf(workAddress) }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = PilotColors.Background
@@ -111,6 +120,15 @@ fun PilotHomeScreen(
                             fontWeight = FontWeight.Bold
                         )
                     }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = { showLocationDialog = true }) {
+                    Text("EV / İŞ ADRESLERİ", color = PilotColors.Accent, fontSize = 9.sp)
                 }
             }
 
@@ -358,4 +376,42 @@ fun PilotHomeScreen(
             )
         }
     }
+
+    if (showLocationDialog) {
+        AlertDialog(
+            onDismissRequest = { showLocationDialog = false },
+            title = { Text("Kayıtlı adresler", color = PilotColors.TextPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = homeDraft,
+                        onValueChange = { homeDraft = it },
+                        label = { Text("Ev adresi") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = workDraft,
+                        onValueChange = { workDraft = it },
+                        label = { Text("İş adresi") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSaveLocations(homeDraft.trim(), workDraft.trim())
+                    showLocationDialog = false
+                }) {
+                    Text("KAYDET", color = PilotColors.Accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLocationDialog = false }) {
+                    Text("İPTAL")
+                }
+            },
+            containerColor = PilotColors.Surface
+        )
+    }
+
 }
