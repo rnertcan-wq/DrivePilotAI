@@ -25,6 +25,7 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
+import java.util.zip.ZipFile
 import kotlin.coroutines.coroutineContext
 
 class ModelDownloadWorker(
