@@ -40,6 +40,22 @@ Open this repository in Android Studio. Set the SDK location to `D:\Android\SDK`
 | `:feature:adas` | Driver assistance experiments |
 | `:feature:settings` | Settings and permissions |
 
+## First-run local AI setup
+
+On the first app launch, Pilot queues its local Turkish AI bundle automatically. The download runs in the background and is restricted to an unmetered connection (normally Wi-Fi), so it will not silently consume mobile data. If Wi-Fi is unavailable, WorkManager keeps the task queued until an eligible connection is available.
+
+The initial bundle is approximately **550 MB** and contains:
+
+- **Qwen3 0.6B Q4_K_M** — compact multilingual local language model.
+- **Vosk Turkish small 0.3** — lightweight, streaming, offline Turkish speech recognition.
+- **EMA Lightning LiteRT** — compact, on-device Turkish text-to-speech graphs and their model configuration.
+
+Downloads are stored in Pilot's private app storage, support HTTP range resume, and are checked against pinned SHA-256 digests before being accepted. The Vosk archive is extracted with path-traversal and expanded-size checks. A low-storage device will be asked to free space rather than starting a partial install.
+
+The model files are downloaded on first launch, not embedded in the APK. This keeps the APK small. A first-run download requires internet access; once the model files are installed, the model assets themselves are available offline.
+
+The bootstrapper and model catalogue are the first delivery step. The LLM native inference adapter, live Vosk session, EMA LiteRT host loop and agent tool implementations must be wired and device-tested before those downloaded assets are exposed as production-ready features.
+
 ## Voice interaction
 
 - Wake phrase: **"Hey Pilot"**
