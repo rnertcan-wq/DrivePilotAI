@@ -339,7 +339,16 @@ class MainActivity : ComponentActivity() {
                             PilotAction.ReadMessages -> readLatestMessages()
                             is PilotAction.AskAssistant -> {
                                 if (localAi.isModelLoaded()) {
-                                    val answer = localAi.answer(action.prompt)
+                                    val history = messages.dropLast(1).takeLast(6).joinToString("\n") { item ->
+                                        val role = if (item.isUser) "Kullanıcı" else "Pilot"
+                                        "$role: ${item.text.take(400)}"
+                                    }
+                                    val contextualPrompt = if (history.isBlank()) {
+                                        action.prompt
+                                    } else {
+                                        "Önceki konuşma:\n$history\n\nYeni kullanıcı mesajı: ${action.prompt}"
+                                    }
+                                    val answer = localAi.answer(contextualPrompt)
                                     addAssistantMessage(answer)
                                     speak(answer)
                                 } else {
