@@ -66,6 +66,12 @@ class MainActivity : ComponentActivity() {
             var isBusy by remember { mutableStateOf(false) }
             var modelLoadAttempted by remember { mutableStateOf(false) }
             var notificationAccessEnabled by remember { mutableStateOf(hasNotificationAccess()) }
+            val messagePreferences = remember {
+                getSharedPreferences(PilotNotificationListenerService.PREFS, MODE_PRIVATE)
+            }
+            var readNotificationsAloud by remember {
+                mutableStateOf(messagePreferences.getBoolean(PilotNotificationListenerService.KEY_READ_ALOUD, false))
+            }
             val profilePreferences = remember {
                 getSharedPreferences("pilot_profile", MODE_PRIVATE)
             }
@@ -495,6 +501,7 @@ class MainActivity : ComponentActivity() {
                     isListening = isListening,
                     isBusy = isBusy,
                     notificationAccessEnabled = notificationAccessEnabled,
+                    readNotificationsAloud = readNotificationsAloud,
                     homeAddress = homeAddress,
                     workAddress = workAddress,
                     onInputChange = { input = it },
@@ -520,6 +527,12 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpenNotificationSettings = {
                         settingsLauncher.launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    },
+                    onReadNotificationsAloudChange = { enabled ->
+                        readNotificationsAloud = enabled
+                        messagePreferences.edit()
+                            .putBoolean(PilotNotificationListenerService.KEY_READ_ALOUD, enabled)
+                            .apply()
                     },
                     onSaveLocations = { home, work ->
                         homeAddress = home
