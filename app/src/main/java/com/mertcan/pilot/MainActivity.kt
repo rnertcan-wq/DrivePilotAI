@@ -162,10 +162,16 @@ class MainActivity : ComponentActivity() {
             }
 
             fun openApp(app: TargetApp) {
+                if (app == TargetApp.BLUETOOTH_SETTINGS) {
+                    runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+                        .onFailure { addAssistantMessage("Bluetooth ayarları açılamadı.") }
+                    return
+                }
                 val packageName = when (app) {
                     TargetApp.SPOTIFY -> "com.spotify.music"
                     TargetApp.YOUTUBE_MUSIC -> "com.google.android.apps.youtube.music"
                     TargetApp.GOOGLE_MAPS -> "com.google.android.apps.maps"
+                    TargetApp.BLUETOOTH_SETTINGS -> return
                 }
                 val launch = packageManager.getLaunchIntentForPackage(packageName)
                 if (launch == null) {
