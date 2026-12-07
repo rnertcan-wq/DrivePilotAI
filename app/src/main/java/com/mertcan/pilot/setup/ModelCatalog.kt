@@ -31,7 +31,6 @@ internal object ModelCatalog {
             url = "https://huggingface.co/Antigma/Qwen3-0.6B-GGUF/resolve/main/qwen3-0.6b-q4_k_m.gguf",
             relativePath = "llm/qwen3-0.6b-q4_k_m.gguf",
             sha256 = "28b1c721c1e476d3e41c629d5993c0aaeca0f3b747afdbab667f5a4bc8e37665",
-            expectedBytes = 484_000_000L
         ),
         ModelAsset(
             id = "vosk_tr_small",
