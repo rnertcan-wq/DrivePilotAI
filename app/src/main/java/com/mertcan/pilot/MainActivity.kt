@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -40,6 +41,7 @@ import com.mertcan.pilot.web.WebSearchResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
@@ -61,6 +63,37 @@ class MainActivity : ComponentActivity() {
             var isBusy by remember { mutableStateOf(false) }
             var modelLoadAttempted by remember { mutableStateOf(false) }
             var notificationAccessEnabled by remember { mutableStateOf(hasNotificationAccess()) }
+            val profilePreferences = remember {
+                getSharedPreferences("pilot_profile", MODE_PRIVATE)
+            }
+            var homeAddress by remember {
+                mutableStateOf(profilePreferences.getString("home_address", "").orEmpty())
+            }
+            var workAddress by remember {
+                mutableStateOf(profilePreferences.getString("work_address", "").orEmpty())
+            }
+            var ttsReady by remember { mutableStateOf(false) }
+            val tts = remember {
+                TextToSpeech(applicationContext) { status ->
+                    if (status == TextToSpeech.SUCCESS) {
+                        tts.setLanguage(Locale.forLanguageTag("tr-TR"))
+                        ttsReady = true
+                    }
+                }
+            }
+
+            DisposableEffect(tts) {
+                onDispose {
+                    runCatching { tts.stop() }
+                    tts.shutdown()
+                }
+            }
+
+            fun speak(text: String) {
+                if (ttsReady && text.isNotBlank()) {
+                    tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pilot_assistant_reply")
+                }
+            }
 
             fun addAssistantMessage(text: String) {
                 messages = messages + PilotChatMessage(isUser = false, text = text)
@@ -208,6 +241,7 @@ class MainActivity : ComponentActivity() {
                     append("\n\nYalnızca bildirim olarak gelen yeni mesajlar gösterilir; sohbet geçmişine erişilmez.")
                 }
                 addAssistantMessage(summary)
+                speak(summary)
             }
 
             suspend fun performWebSearch(query: String) {
@@ -261,10 +295,30 @@ class MainActivity : ComponentActivity() {
                         when (action) {
                             is PilotAction.WebSearch -> performWebSearch(action.query)
                             is PilotAction.Navigate -> {
-                                addAssistantMessage("${action.destination} için Google Maps açılıyor.")
-                                openNavigation(action.destination)
+                                val destination = when (action.destination) {
+                                    "Ev" -> homeAddress
+                                    "İş" -> workAddress
+                                    else -> action.destination
+                                }
+                                if (destination.isBlank()) {
+                                    addAssistantMessage(
+                                        if (action.destination == "İş") "Önce EV / İŞ ADRESLERİ bölümünden iş adresini kaydet."
+                                        else "Önce EV / İŞ ADRESLERİ bölümünden ev adresini kaydet."
+                                    )
+                                } else {
+                                    addAssistantMessage("${action.destination} için Google Maps açılıyor.")
+                                    openNavigation(destination)
+                                }
                             }
                             is PilotAction.Dial -> openDialer(action.query)
+                            is PilotAction.SendSms -> {
+                                val smsIntent = Intent(
+                                    Intent.ACTION_SENDTO,
+                                    Uri.parse("smsto:${Uri.encode(action.number)}")
+                                ).putExtra("sms_body", action.message)
+                                runCatching { startActivity(smsIntent) }
+                                    .onFailure { addAssistantMessage("SMS uygulaması açılamadı.") }
+                            }
                             is PilotAction.ShareMessage -> {
                                 addAssistantMessage("Mesaj taslağı açılıyor. Alıcıyı seçip gönderme işlemini uygulamada onayla.")
                                 shareMessage(action.app, action.message)
@@ -274,7 +328,9 @@ class MainActivity : ComponentActivity() {
                             PilotAction.ReadMessages -> readLatestMessages()
                             is PilotAction.AskAssistant -> {
                                 if (localAi.isModelLoaded()) {
-                                    addAssistantMessage(localAi.answer(action.prompt))
+                                    val answer = localAi.answer(action.prompt)
+                                    addAssistantMessage(answer)
+                                    speak(answer)
                                 } else {
                                     addAssistantMessage(
                                         "Yerel model henüz hazır değil. Model indirmesi Wi-Fi bağlantısı bekliyor olabilir. " +
@@ -397,6 +453,8 @@ class MainActivity : ComponentActivity() {
                     isListening = isListening,
                     isBusy = isBusy,
                     notificationAccessEnabled = notificationAccessEnabled,
+                    homeAddress = homeAddress,
+                    workAddress = workAddress,
                     onInputChange = { input = it },
                     onSend = { handleMessage(input) },
                     onWebSearch = { handleMessage(input, forceWebSearch = true) },
@@ -420,6 +478,15 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpenNotificationSettings = {
                         settingsLauncher.launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    },
+                    onSaveLocations = { home, work ->
+                        homeAddress = home
+                        workAddress = work
+                        profilePreferences.edit()
+                            .putString("home_address", home)
+                            .putString("work_address", work)
+                            .apply()
+                        addAssistantMessage("Ev ve iş adreslerin kaydedildi.")
                     }
                 )
             }
