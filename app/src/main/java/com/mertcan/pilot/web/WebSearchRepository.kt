@@ -1,11 +1,12 @@
 package com.mertcan.pilot.web
 
-import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jsoup.Jsoup
+import java.net.URI
+import java.net.URLDecoder
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
@@ -96,8 +97,23 @@ internal object WebSearchParser {
 
     private fun resolveTarget(rawUrl: String): String {
         if (rawUrl.isBlank()) return ""
-        val parsed = Uri.parse(rawUrl)
-        val redirected = parsed.getQueryParameter("uddg")
+        val redirected = runCatching {
+            val query = URI(rawUrl).rawQuery.orEmpty()
+            query.split('&').firstNotNullOfOrNull { part ->
+                val key = URLDecoder.decode(
+                    part.substringBefore('='),
+                    StandardCharsets.UTF_8.name()
+                )
+                if (key == "uddg") {
+                    URLDecoder.decode(
+                        part.substringAfter('=', ""),
+                        StandardCharsets.UTF_8.name()
+                    )
+                } else {
+                    null
+                }
+            }
+        }.getOrNull()
         return (redirected ?: rawUrl).trim()
     }
 }
