@@ -45,6 +45,7 @@ class PilotVoiceService : Service() {
     @Volatile private var pilotAwake = false
     @Volatile private var speaking = false
     @Volatile private var stopRequested = false
+    @Volatile private var listenerStarted = false
 
     private var audioRecord: AudioRecord? = null
     private var voskModel: Model? = null
@@ -61,8 +62,15 @@ class PilotVoiceService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startAsForeground()
+        if (intent?.action == ACTION_SPEAK_TEXT) {
+            speak(intent.getStringExtra(EXTRA_SPEAK_TEXT).orEmpty())
+            return START_STICKY
+        }
         stopRequested = false
-        serviceScope.launch { runOfflineListener() }
+        if (!listenerStarted) {
+            listenerStarted = true
+            serviceScope.launch { runOfflineListener() }
+        }
         return START_STICKY
     }
 
@@ -342,6 +350,7 @@ class PilotVoiceService : Service() {
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         textToSpeech = null
+        listenerStarted = false
         serviceScope.cancel()
         sendPilotBroadcast(ACTION_LISTENING_STOPPED)
         super.onDestroy()
@@ -352,7 +361,9 @@ class PilotVoiceService : Service() {
         const val ACTION_VOICE_COMMAND = "com.mertcan.pilot.action.VOICE_COMMAND"
         const val ACTION_SESSION_CLOSED = "com.mertcan.pilot.action.SESSION_CLOSED"
         const val ACTION_LISTENING_STOPPED = "com.mertcan.pilot.action.LISTENING_STOPPED"
+        const val ACTION_SPEAK_TEXT = "com.mertcan.pilot.action.SPEAK_TEXT"
         const val EXTRA_COMMAND = "extra_command"
+        const val EXTRA_SPEAK_TEXT = "extra_speak_text"
 
         private const val CHANNEL_ID = "pilot_voice"
         private const val NOTIFICATION_ID = 4101
