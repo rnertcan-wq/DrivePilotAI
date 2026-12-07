@@ -529,6 +529,16 @@ class MainActivity : ComponentActivity() {
                             .putString("work_address", work)
                             .apply()
                         addAssistantMessage("Ev ve iş adreslerin kaydedildi.")
+                    },
+                    onOpenDashcam = {
+                        runCatching {
+                            startActivity(Intent(this@MainActivity, com.mertcan.pilot.camera.DashcamActivity::class.java))
+                        }.onFailure { addAssistantMessage("Dashcam açılamadı.") }
+                    },
+                    onOpenDriverMonitor = {
+                        runCatching {
+                            startActivity(Intent(this@MainActivity, com.mertcan.pilot.camera.DriverMonitorActivity::class.java))
+                        }.onFailure { addAssistantMessage("Sürücü takibi açılamadı.") }
                     }
                 )
             }
