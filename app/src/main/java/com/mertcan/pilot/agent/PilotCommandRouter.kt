@@ -8,11 +8,14 @@ sealed interface PilotAction {
     data class Dial(val query: String) : PilotAction
     data class ShareMessage(val app: MessagingApp, val message: String) : PilotAction
     data class OpenApp(val app: TargetApp) : PilotAction
+    data class MediaControl(val command: MediaCommand) : PilotAction
+    data object ReadMessages : PilotAction
     data class AskAssistant(val prompt: String) : PilotAction
 }
 
 enum class MessagingApp { WHATSAPP, TELEGRAM }
 enum class TargetApp { SPOTIFY, YOUTUBE_MUSIC, GOOGLE_MAPS }
+enum class MediaCommand { PLAY, PAUSE, NEXT, PREVIOUS }
 
 object PilotCommandRouter {
     fun route(input: String): PilotAction {
@@ -57,6 +60,23 @@ object PilotCommandRouter {
                 .removePrefix("mesaj gönder").trim()
                 .ifBlank { raw }
             return PilotAction.ShareMessage(MessagingApp.TELEGRAM, message)
+        }
+
+        if (normalized.contains("son mesajlari oku") || normalized.contains("mesajlarimi oku")) {
+            return PilotAction.ReadMessages
+        }
+
+        if (normalized.contains("muzigi durdur") || normalized.contains("muzigi kapat")) {
+            return PilotAction.MediaControl(MediaCommand.PAUSE)
+        }
+        if (normalized.contains("muzigi baslat") || normalized.contains("muzigi oynat")) {
+            return PilotAction.MediaControl(MediaCommand.PLAY)
+        }
+        if (normalized.contains("sonraki sarki") || normalized.contains("diger sarki")) {
+            return PilotAction.MediaControl(MediaCommand.NEXT)
+        }
+        if (normalized.contains("onceki sarki")) {
+            return PilotAction.MediaControl(MediaCommand.PREVIOUS)
         }
 
         if (normalized.startsWith("ara ") || normalized.startsWith("telefon et ")) {
