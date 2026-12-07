@@ -4,11 +4,24 @@ import android.app.Notification
 import android.content.ComponentName
 import android.content.Intent
 import android.service.notification.NotificationListenerService
+import android.speech.tts.TextToSpeech
 import android.service.notification.StatusBarNotification
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 class PilotNotificationListenerService : NotificationListenerService() {
+
+    private var textToSpeech: TextToSpeech? = null
+    @Volatile private var ttsReady = false
+
+    override fun onCreate() {
+        super.onCreate()
+        textToSpeech = TextToSpeech(this) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) textToSpeech?.language = Locale.forLanguageTag("tr-TR")
+        }
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn ?: return
@@ -46,15 +59,38 @@ class PilotNotificationListenerService : NotificationListenerService() {
             prefs.edit().putString(KEY_ITEMS, next.toString()).apply()
         }
 
+        if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_READ_ALOUD, false)) {
+            val appName = if (sbn.packageName.startsWith("com.whatsapp")) "WhatsApp" else "Telegram"
+            val spoken = listOf(appName, title, text)
+                .filter { it.isNotBlank() }
+                .joinToString(". ")
+            if (ttsReady && spoken.isNotBlank()) {
+                textToSpeech?.speak(
+                    spoken,
+                    TextToSpeech.QUEUE_ADD,
+                    null,
+                    "pilot_incoming_message_${sbn.postTime}"
+                )
+            }
+        }
+
         sendBroadcast(
             Intent(ACTION_MESSAGES_UPDATED).setPackage(packageName)
         )
+    }
+
+    override fun onDestroy() {
+        textToSpeech?.stop()
+        textToSpeech?.shutdown()
+        textToSpeech = null
+        super.onDestroy()
     }
 
     companion object {
         const val ACTION_MESSAGES_UPDATED = "com.mertcan.pilot.action.MESSAGES_UPDATED"
         const val PREFS = "pilot_private_message_notifications"
         const val KEY_ITEMS = "items"
+        const val KEY_READ_ALOUD = "read_aloud"
         const val MAX_ITEMS = 30
 
         private const val STORE_LOCK = "pilot-notification-store"
