@@ -6,6 +6,7 @@ sealed interface PilotAction {
     data class WebSearch(val query: String) : PilotAction
     data class Navigate(val destination: String) : PilotAction
     data class Dial(val query: String) : PilotAction
+    data class SendSms(val number: String, val message: String) : PilotAction
     data class ShareMessage(val app: MessagingApp, val message: String) : PilotAction
     data class OpenApp(val app: TargetApp) : PilotAction
     data class MediaControl(val command: MediaCommand) : PilotAction
@@ -45,6 +46,18 @@ object PilotCommandRouter {
         }
         if (normalized.startsWith("ise gotur") || normalized == "ise git") {
             return PilotAction.Navigate("İş")
+        }
+
+        if (normalized.startsWith("sms gonder") || normalized.startsWith("sms yaz")) {
+            val payload = raw.substringAfter(' ', "").substringAfter(' ', "").trim()
+            val parts = payload.split(':', limit = 2)
+            if (parts.size == 2) {
+                val number = parts[0].filter { it.isDigit() || it == '+' }
+                val message = parts[1].trim()
+                if (number.length >= 7 && message.isNotBlank()) {
+                    return PilotAction.SendSms(number, message)
+                }
+            }
         }
 
         if (normalized.startsWith("whatsapp") && containsSendVerb(normalized)) {
