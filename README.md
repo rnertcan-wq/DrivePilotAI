@@ -16,6 +16,8 @@ PILOT is a Turkish-first Android driving assistant. The app combines a small on-
 | WhatsApp / Telegram | Reads new notification previews after notification-access consent; opens a message share flow for sending |
 | Media | Spotify / YouTube Music launch and active-session play/pause/next/previous controls |
 | Bluetooth | Opens Android Bluetooth settings for pairing/connection |
+| Dashcam | CameraX front/rear lens switching and MP4 recording to Movies/PILOT |
+| Driver attention | Front-camera, on-device eye-closure alert using ML Kit face classification |
 
 ## First-run local AI installation
 
