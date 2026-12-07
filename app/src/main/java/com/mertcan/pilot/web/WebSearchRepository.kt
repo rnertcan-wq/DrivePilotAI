@@ -23,7 +23,9 @@ class WebSearchRepository(
         .readTimeout(15, TimeUnit.SECONDS)
         .callTimeout(20, TimeUnit.SECONDS)
         .followRedirects(true)
-        .build()
+        .build(),
+    private val primaryEndpoint: String = "https://html.duckduckgo.com/html/",
+    private val liteEndpoint: String = "https://lite.duckduckgo.com/lite/"
 ) {
     suspend fun search(query: String, limit: Int = 8): List<WebSearchResult> =
         withContext(Dispatchers.IO) {
@@ -48,14 +50,14 @@ class WebSearchRepository(
 
             val primaryResults = runCatching {
                 WebSearchParser.parse(
-                    fetch("https://html.duckduckgo.com/html/?q=$encoded"),
+                    fetch("${primaryEndpoint}?q=$encoded"),
                     limit
                 )
             }.getOrDefault(emptyList())
             if (primaryResults.isNotEmpty()) return@withContext primaryResults
 
             // The lightweight endpoint is a fallback for mobile networks that challenge the main HTML endpoint.
-            val liteHtml = fetch("https://lite.duckduckgo.com/lite/?q=$encoded")
+            val liteHtml = fetch("${liteEndpoint}?q=$encoded")
             val liteResults = WebSearchParser.parse(liteHtml, limit)
             if (liteResults.isEmpty()) {
                 throw IllegalStateException("Arama motoru sonuç döndürmedi. Biraz sonra tekrar dene.")
