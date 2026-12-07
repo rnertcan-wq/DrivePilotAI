@@ -7,47 +7,68 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import org.vosk.Model
+import org.vosk.Recognizer
+import java.io.File
 import java.util.Locale
 
 /**
- * Development wake-phrase bridge.
+ * Offline Turkish wake-word and command listener backed by Vosk.
  *
- * Android's general SpeechRecognizer is not a dedicated hotword engine. Replace this
- * adapter with an on-device wake-word model before shipping an always-listening product.
+ * The microphone service is started only after an explicit user action in the app.
+ * Android may stop it when microphone permissions or foreground-service eligibility change.
  */
 class PilotVoiceService : Service() {
 
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var speechRecognizer: SpeechRecognizer? = null
+
+    @Volatile private var pilotAwake = false
+    @Volatile private var speaking = false
+    @Volatile private var stopRequested = false
+
+    private var audioRecord: AudioRecord? = null
+    private var voskModel: Model? = null
+    private var recognizer: Recognizer? = null
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
-    private var recognitionRunning = false
-    private var speaking = false
-    private var pilotAwake = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        initializeTextToSpeech()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startAsForeground()
-        initializeTextToSpeech()
-        initializeSpeechRecognizer()
-        startRecognition()
-        return START_NOT_STICKY
+        stopRequested = false
+        serviceScope.launch { runOfflineListener() }
+        return START_STICKY
     }
 
     private fun startAsForeground() {
         createNotificationChannel()
-        val notification = buildNotification("Hey Pilot komutunu dinliyor")
+        val notification = buildNotification("Türkçe çevrimdışı model bekleniyor")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTIFICATION_ID,
@@ -56,52 +77,6 @@ class PilotVoiceService : Service() {
             )
         } else {
             startForeground(NOTIFICATION_ID, notification)
-        }
-    }
-
-    private fun initializeSpeechRecognizer() {
-        if (speechRecognizer != null) return
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            updateNotification("Bu cihazda konuşma tanıma servisi bulunamadı")
-            return
-        }
-
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
-            setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: android.os.Bundle?) {
-                    recognitionRunning = true
-                }
-
-                override fun onBeginningOfSpeech() = Unit
-                override fun onRmsChanged(rmsdB: Float) = Unit
-                override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() {
-                    recognitionRunning = false
-                }
-
-                override fun onError(error: Int) {
-                    recognitionRunning = false
-                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                        stopSelf()
-                    } else {
-                        scheduleRecognition(RETRY_DELAY_MS)
-                    }
-                }
-
-                override fun onResults(results: android.os.Bundle?) {
-                    recognitionRunning = false
-                    val spokenText = results
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull()
-                    if (!spokenText.isNullOrBlank()) {
-                        processTranscript(spokenText)
-                    }
-                    scheduleRecognition(RESULT_RESTART_DELAY_MS)
-                }
-
-                override fun onPartialResults(partialResults: android.os.Bundle?) = Unit
-                override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
-            })
         }
     }
 
@@ -116,18 +91,12 @@ class PilotVoiceService : Service() {
                         override fun onStart(utteranceId: String?) = Unit
 
                         override fun onDone(utteranceId: String?) {
-                            mainHandler.post {
-                                speaking = false
-                                startRecognition()
-                            }
+                            mainHandler.post { speaking = false }
                         }
 
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
-                            mainHandler.post {
-                                speaking = false
-                                startRecognition()
-                            }
+                            mainHandler.post { speaking = false }
                         }
                     }
                 )
@@ -135,34 +104,94 @@ class PilotVoiceService : Service() {
         }
     }
 
-    private fun startRecognition() {
-        if (speaking || recognitionRunning || speechRecognizer == null) return
-        val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+    private suspend fun runOfflineListener() {
+        while (serviceScope.isActive && !stopRequested) {
+            val modelDirectory = File(
+                filesDir,
+                "pilot-models/stt/vosk-model-small-tr-0.3"
             )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+
+            if (!isVoskModelReady(modelDirectory)) {
+                updateNotification("Türkçe ses modeli Wi-Fi üzerinden indiriliyor")
+                delay(MODEL_RETRY_DELAY_MS)
+                continue
+            }
+
+            try {
+                voskModel = Model(modelDirectory.absolutePath)
+                recognizer = Recognizer(voskModel, SAMPLE_RATE.toFloat()).apply {
+                    setMaxAlternatives(1)
+                }
+                captureLoop()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                updateNotification("Çevrimdışı ses motoru başlatılamadı: ${error.message ?: "hata"}")
+                delay(RESTART_DELAY_MS)
+            } finally {
+                releaseCapture()
+                runCatching { recognizer?.close() }
+                recognizer = null
+                runCatching { voskModel?.close() }
+                voskModel = null
+            }
+
+            if (!stopRequested) delay(RESTART_DELAY_MS)
+        }
+    }
+
+    private suspend fun captureLoop() {
+        val minBufferSize = AudioRecord.getMinBufferSize(
+            SAMPLE_RATE,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        )
+        if (minBufferSize <= 0) {
+            throw IllegalStateException("Bu cihaz 16 kHz mono mikrofon akışını desteklemiyor.")
         }
 
-        runCatching {
-            speechRecognizer?.startListening(request)
-            recognitionRunning = true
-        }.onFailure {
-            recognitionRunning = false
-            scheduleRecognition(RETRY_DELAY_MS)
+        val bufferSize = maxOf(minBufferSize * 2, SAMPLE_RATE)
+        val recorder = AudioRecord(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            SAMPLE_RATE,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            bufferSize
+        )
+
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            recorder.release()
+            throw IllegalStateException("Mikrofon başlatılamadı.")
+        }
+
+        audioRecord = recorder
+        recorder.startRecording()
+        updateNotification("Türkçe çevrimdışı dinliyor • “Hey Pilot”")
+
+        val audioBuffer = ShortArray(4096)
+        while (serviceScope.isActive && !stopRequested && recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+            if (speaking) {
+                delay(100)
+                continue
+            }
+
+            val count = recorder.read(audioBuffer, 0, audioBuffer.size)
+            if (count > 0) {
+                val activeRecognizer = recognizer ?: break
+                if (activeRecognizer.acceptWaveForm(audioBuffer, count)) {
+                    val finalText = runCatching {
+                        JSONObject(activeRecognizer.result).optString("text")
+                    }.getOrDefault("")
+                    if (finalText.isNotBlank()) processTranscript(finalText)
+                }
+            } else if (count < 0) {
+                throw IllegalStateException("Mikrofon akışı kesildi: $count")
+            }
         }
     }
 
     private fun processTranscript(transcript: String) {
-        val normalized = transcript
-            .lowercase(Locale.forLanguageTag("tr-TR"))
-            .replace("ı", "i")
-            .replace("İ", "i")
-            .trim()
+        val normalized = normalize(transcript)
 
         if (normalized.contains("pilot tamamen kapan") ||
             normalized.contains("pilot tamamen kapat") ||
@@ -177,79 +206,94 @@ class PilotVoiceService : Service() {
             return
         }
 
-        val wakeDetected = normalized.contains("hey pilot") ||
-            normalized.contains("hey paylot") ||
-            normalized.contains("hey pailot")
-
-        if (!pilotAwake && wakeDetected) {
+        val wakeIndex = normalized.indexOf("hey pilot")
+        if (!pilotAwake && wakeIndex >= 0) {
             pilotAwake = true
             updateNotification("Pilot uyandı • komutunu bekliyor")
             sendPilotBroadcast(ACTION_WAKE_DETECTED)
-            speak("Buradayım. Nasıl yardımcı olayım?")
+
+            val trailingCommand = transcript.substring(
+                minOf(transcript.length, wakeIndex + "hey pilot".length)
+            ).trim().trimStart(',', '.', ' ')
+            if (trailingCommand.isNotBlank()) {
+                sendVoiceCommand(trailingCommand)
+            } else {
+                speak("Buradayım. Seni dinliyorum.")
+            }
             return
         }
 
         if (pilotAwake && transcript.isNotBlank()) {
-            sendPilotBroadcast(ACTION_VOICE_COMMAND) {
-                putExtra(EXTRA_COMMAND, transcript)
-            }
+            sendVoiceCommand(transcript)
+        }
+    }
+
+    private fun sendVoiceCommand(command: String) {
+        updateNotification("Komut alındı • PILOT işliyor")
+        sendPilotBroadcast(ACTION_VOICE_COMMAND) {
+            putExtra(EXTRA_COMMAND, command)
         }
     }
 
     private fun speak(message: String) {
         if (!ttsReady || textToSpeech == null) {
-            updateNotification("Pilot uyandı • komutunu bekliyor")
+            updateNotification(message)
             return
         }
+
         speaking = true
-        runCatching {
-            speechRecognizer?.cancel()
-            recognitionRunning = false
+        mainHandler.post {
             textToSpeech?.speak(
                 message,
                 TextToSpeech.QUEUE_FLUSH,
                 null,
                 TTS_UTTERANCE_ID
             )
-        }.onFailure {
-            speaking = false
-            scheduleRecognition(RETRY_DELAY_MS)
         }
     }
 
-    /**
-     * Closes the active assistant screen/session but leaves the wake listener alive,
-     * so the user can say "Hey Pilot" again without reopening the app manually.
-     */
     private fun closePilotSession() {
         pilotAwake = false
-        updateNotification("Hey Pilot komutunu dinliyor")
+        updateNotification("Türkçe çevrimdışı dinliyor • “Hey Pilot”")
         sendPilotBroadcast(ACTION_SESSION_CLOSED)
         speak("Tamam. Bekleme modundayım.")
     }
 
-    /** Stops the microphone foreground service completely. */
     private fun closePilotCompletely() {
         pilotAwake = false
+        stopRequested = true
         sendPilotBroadcast(ACTION_SESSION_CLOSED)
         stopSelf()
     }
 
+    private fun normalize(value: String): String =
+        value.lowercase(Locale.forLanguageTag("tr-TR"))
+            .replace('ı', 'i')
+            .replace('ş', 's')
+            .replace('ğ', 'g')
+            .replace('ü', 'u')
+            .replace('ö', 'o')
+            .replace('ç', 'c')
+            .trim()
+
+    private fun isVoskModelReady(directory: File): Boolean =
+        File(directory, "am/final.mdl").isFile &&
+            File(directory, "graph/Gr.fst").isFile &&
+            File(directory, "graph/HCLr.fst").isFile
+
     private fun sendPilotBroadcast(action: String, extras: Intent.() -> Unit = {}) {
-        val event = Intent(action).setPackage(packageName).apply(extras)
-        sendBroadcast(event)
+        sendBroadcast(Intent(action).setPackage(packageName).apply(extras))
     }
 
-    private fun scheduleRecognition(delayMillis: Long) {
-        mainHandler.removeCallbacks(restartRecognition)
-        mainHandler.postDelayed(restartRecognition, delayMillis)
+    private fun releaseCapture() {
+        runCatching { audioRecord?.stop() }
+        runCatching { audioRecord?.release() }
+        audioRecord = null
     }
-
-    private val restartRecognition = Runnable { startRecognition() }
 
     private fun updateNotification(message: String) {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.notify(NOTIFICATION_ID, buildNotification(message))
+        getSystemService(NotificationManager::class.java)
+            .notify(NOTIFICATION_ID, buildNotification(message))
     }
 
     private fun createNotificationChannel() {
@@ -259,10 +303,9 @@ class PilotVoiceService : Service() {
                 "Pilot sesli asistan",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Pilot'un sesli komut dinleme durumu"
+                description = "Pilot'un çevrimdışı Türkçe sesli komut dinleme durumu"
             }
-            getSystemService(NotificationManager::class.java)
-                .createNotificationChannel(channel)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 
@@ -279,7 +322,7 @@ class PilotVoiceService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Pilot aktif")
+            .setContentTitle("PILOT aktif")
             .setContentText(message)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
@@ -289,13 +332,16 @@ class PilotVoiceService : Service() {
     }
 
     override fun onDestroy() {
-        mainHandler.removeCallbacksAndMessages(null)
-        speechRecognizer?.cancel()
-        speechRecognizer?.destroy()
-        speechRecognizer = null
+        stopRequested = true
+        releaseCapture()
+        runCatching { recognizer?.close() }
+        recognizer = null
+        runCatching { voskModel?.close() }
+        voskModel = null
         textToSpeech?.stop()
         textToSpeech?.shutdown()
         textToSpeech = null
+        serviceScope.cancel()
         sendPilotBroadcast(ACTION_LISTENING_STOPPED)
         super.onDestroy()
     }
@@ -310,7 +356,8 @@ class PilotVoiceService : Service() {
         private const val CHANNEL_ID = "pilot_voice"
         private const val NOTIFICATION_ID = 4101
         private const val TTS_UTTERANCE_ID = "pilot_wake_response"
-        private const val RETRY_DELAY_MS = 900L
-        private const val RESULT_RESTART_DELAY_MS = 350L
+        private const val SAMPLE_RATE = 16_000
+        private const val MODEL_RETRY_DELAY_MS = 5_000L
+        private const val RESTART_DELAY_MS = 1_000L
     }
 }
