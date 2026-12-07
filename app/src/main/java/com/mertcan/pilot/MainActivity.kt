@@ -349,7 +349,7 @@ class MainActivity : ComponentActivity() {
                             "Model yüklenemedi • Cihaz belleğini kontrol et"
                         }
                     } else if (!localAi.isModelDownloaded()) {
-                        val state = getSharedPreferences("pilot_local_ai_setup", MODE_PRIVATE)
+                        val state = getSharedPreferences("pilot_local_ai_setup_v2", MODE_PRIVATE)
                             .getString("state", "QUEUED")
                         modelStatus = when (state) {
                             "RUNNING" -> "Yerel modeller indiriliyor • Wi-Fi bağlantısı açık kalmalı"
