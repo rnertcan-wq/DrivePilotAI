@@ -45,8 +45,12 @@ class WebSearchRepository(
                 }
             }
 
-            val primaryHtml = fetch("https://html.duckduckgo.com/html/?q=$encoded")
-            val primaryResults = WebSearchParser.parse(primaryHtml, limit)
+            val primaryResults = runCatching {
+                WebSearchParser.parse(
+                    fetch("https://html.duckduckgo.com/html/?q=$encoded"),
+                    limit
+                )
+            }.getOrDefault(emptyList())
             if (primaryResults.isNotEmpty()) return@withContext primaryResults
 
             // The lightweight endpoint is a fallback for mobile networks that challenge the main HTML endpoint.
