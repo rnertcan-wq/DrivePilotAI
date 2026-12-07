@@ -120,9 +120,6 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.android)
 
-    // Offline Turkish speech recognition.
-    implementation("com.alphacephei:vosk-android:0.3.75")
-
     // HTML parsing for the keyless DuckDuckGo web-search adapter.
     implementation("org.jsoup:jsoup:1.20.1")
 
