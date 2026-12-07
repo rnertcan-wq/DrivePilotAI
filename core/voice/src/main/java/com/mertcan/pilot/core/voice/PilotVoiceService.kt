@@ -200,7 +200,8 @@ class PilotVoiceService : Service() {
         val audioBuffer = ShortArray(4096)
         while (serviceScope.isActive && !stopRequested && recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
             if (speaking) {
-                delay(100)
+                val discarded = recorder.read(audioBuffer, 0, audioBuffer.size)
+                if (discarded > 0) runCatching { recognizer?.reset() }
                 continue
             }
 
@@ -271,7 +272,6 @@ class PilotVoiceService : Service() {
         }
 
         speaking = true
-        runCatching { audioRecord?.stop() }
         mainHandler.post {
             textToSpeech?.speak(
                 message,
