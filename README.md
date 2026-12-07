@@ -13,7 +13,7 @@ PILOT is a Turkish-first Android driving assistant. The app combines a small on-
 | Navigation | Google Maps navigation intents; saved home/work destinations |
 | Calls | Opens the Android dialer with a supplied number |
 | SMS | Opens the SMS composer with number and message prefilled |
-| WhatsApp / Telegram | Reads new notification previews after notification-access consent; opens a message share flow for sending |
+| WhatsApp / Telegram | Reads new notification previews after notification-access consent; optional automatic Turkish read-aloud; opens a message share flow for sending |
 | Media | Spotify / YouTube Music launch and active-session play/pause/next/previous controls |
 | Bluetooth | Opens Android Bluetooth settings for pairing/connection |
 | Dashcam | CameraX front/rear lens switching and MP4 recording to Movies/PILOT |
@@ -47,6 +47,7 @@ The voice listener uses Vosk locally. Speech output uses the Turkish voice insta
 ## Privacy and Android restrictions
 
 - WhatsApp and Telegram access is limited to new notification previews delivered by Android after the user enables notification access. PILOT cannot read old chat history or bypass app encryption.
+- Automatic message read-aloud is opt-in and can be disabled in the cockpit.
 - Sending WhatsApp, Telegram and SMS content opens the target app's compose/share screen. The user chooses the recipient and confirms sending; PILOT does not silently send messages.
 - Calls open the dialer; the user confirms the call.
 - A foreground microphone notification remains visible while listening. Android controls when background microphone services may run.
