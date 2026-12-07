@@ -43,6 +43,24 @@ class WebSearchParserTest {
     }
 
     @Test
+    fun parsesDuckDuckGoLiteResultLinks() {
+        val html = """
+            <table>
+              <tr>
+                <td><a class="result-link" href="https://example.net/story">Lite sonuç</a></td>
+                <td class="result-snippet">Lite açıklaması</td>
+              </tr>
+            </table>
+        """.trimIndent()
+
+        val results = WebSearchParser.parse(html)
+
+        assertEquals(1, results.size)
+        assertEquals("https://example.net/story", results.single().url)
+        assertEquals("Lite açıklaması", results.single().snippet)
+    }
+
+    @Test
     fun removesDuplicatesAndHonoursLimit() {
         val html = """
             <div class="result"><a class="result__a" href="https://example.com">Bir</a></div>
