@@ -143,6 +143,9 @@ class ModelDownloadWorker(
         if (isValidExistingFile(asset, target)) {
             return@withContext target
         }
+        if (target.exists() && !target.delete()) {
+            throw IOException("Eski model dosyası değiştirilemedi: ${asset.displayName}")
+        }
 
         val partial = File(target.parentFile, target.name + ".part")
         var offset = partial.takeIf { it.exists() }?.length() ?: 0L
@@ -246,6 +249,7 @@ class ModelDownloadWorker(
         }
 
         if (asset.expectedBytes > 0L && partial.length() != asset.expectedBytes) {
+            if (partial.length() > asset.expectedBytes) partial.delete()
             throw IOException(
                 "${asset.displayName} boyutu beklenenden farklı; indirme yeniden denenecek."
             )
@@ -284,6 +288,9 @@ class ModelDownloadWorker(
 
     private fun validateEmaConfig(file: File) {
         val json = JSONObject(file.readText())
+        require(json.optString("model") == "canberkkkkkk/ema-lightning") {
+            "EMA Lightning config model identity is not recognized."
+        }
         require(json.optInt("sample_rate") == 48_000) {
             "EMA Lightning config sample rate is not 48 kHz."
         }
@@ -388,7 +395,7 @@ class ModelDownloadWorker(
             }
         }
         return digest.digest().joinToString("") { byte ->
-            "%02x".format(Locale.ROOT, byte)
+            "%02x".format(Locale.ROOT, byte.toInt() and 0xff)
         }
     }
 
