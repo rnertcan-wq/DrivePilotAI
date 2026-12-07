@@ -94,7 +94,14 @@ class MainActivity : ComponentActivity() {
             }
 
             fun speak(text: String) {
-                if (ttsReady && text.isNotBlank()) {
+                if (text.isBlank()) return
+                if (isListening) {
+                    startService(
+                        Intent(this@MainActivity, PilotVoiceService::class.java)
+                            .setAction(PilotVoiceService.ACTION_SPEAK_TEXT)
+                            .putExtra(PilotVoiceService.EXTRA_SPEAK_TEXT, text)
+                    )
+                } else if (ttsReady) {
                     tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pilot_assistant_reply")
                 }
             }
