@@ -76,6 +76,7 @@ internal object WebSearchParser {
                 val result = anchor.closest("div.result")
                     ?: anchor.closest("tr")
                     ?: anchor.parent()
+                    ?: document
                 val title = anchor.text().trim()
                 val rawUrl = anchor.absUrl("href").ifBlank { anchor.attr("href") }
                 val url = resolveTarget(rawUrl)
