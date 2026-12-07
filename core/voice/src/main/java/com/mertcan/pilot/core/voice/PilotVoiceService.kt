@@ -5,7 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -17,6 +20,7 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,13 +59,30 @@ class PilotVoiceService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private val speakReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ACTION_SPEAK_TEXT) {
+                speak(intent.getStringExtra(EXTRA_SPEAK_TEXT).orEmpty())
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         initializeTextToSpeech()
+        ContextCompat.registerReceiver(
+            this,
+            speakReceiver,
+            IntentFilter(ACTION_SPEAK_TEXT),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startAsForeground()
+        getSharedPreferences(VOICE_STATE_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(KEY_VOICE_ACTIVE, true)
+            .apply()
         if (intent?.action == ACTION_SPEAK_TEXT) {
             speak(intent.getStringExtra(EXTRA_SPEAK_TEXT).orEmpty())
             return START_STICKY
@@ -351,6 +372,10 @@ class PilotVoiceService : Service() {
         textToSpeech?.shutdown()
         textToSpeech = null
         listenerStarted = false
+        getSharedPreferences(VOICE_STATE_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(KEY_VOICE_ACTIVE, false)
+            .apply()
+        runCatching { unregisterReceiver(speakReceiver) }
         serviceScope.cancel()
         sendPilotBroadcast(ACTION_LISTENING_STOPPED)
         super.onDestroy()
@@ -365,6 +390,8 @@ class PilotVoiceService : Service() {
         const val EXTRA_COMMAND = "extra_command"
         const val EXTRA_SPEAK_TEXT = "extra_speak_text"
 
+        const val VOICE_STATE_PREFS = "pilot_voice_state"
+        const val KEY_VOICE_ACTIVE = "active"
         private const val CHANNEL_ID = "pilot_voice"
         private const val NOTIFICATION_ID = 4101
         private const val TTS_UTTERANCE_ID = "pilot_wake_response"
