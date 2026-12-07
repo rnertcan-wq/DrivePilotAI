@@ -9,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class WebSearchRepositoryTest {
 
@@ -94,7 +95,11 @@ class WebSearchRepositoryTest {
     }
 
     private fun repository() = WebSearchRepository(
-        client = OkHttpClient(),
+        client = OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .callTimeout(10, TimeUnit.SECONDS)
+            .build(),
         primaryEndpoint = server.url("/html/").toString(),
         liteEndpoint = server.url("/lite/").toString()
     )
