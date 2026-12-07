@@ -75,11 +75,12 @@ class MainActivity : ComponentActivity() {
             var ttsReady by remember { mutableStateOf(false) }
             val tts = remember {
                 TextToSpeech(applicationContext) { status ->
-                    if (status == TextToSpeech.SUCCESS) {
-                        tts.setLanguage(Locale.forLanguageTag("tr-TR"))
-                        ttsReady = true
-                    }
+                    ttsReady = status == TextToSpeech.SUCCESS
                 }
+            }
+
+            LaunchedEffect(ttsReady) {
+                if (ttsReady) tts.language = Locale.forLanguageTag("tr-TR")
             }
 
             DisposableEffect(tts) {
@@ -274,6 +275,7 @@ class MainActivity : ComponentActivity() {
                     "Web aramasında ${results.size} kaynak buldum. Kaynakları aşağıda açabilirsin. Yerel model henüz hazır olmadığı için kaynakları özetleyemedim."
                 }
                 addAssistantMessage(answer)
+                speak(answer)
             }
 
             fun handleMessage(text: String, forceWebSearch: Boolean = false) {
