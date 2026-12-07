@@ -1,4 +1,4 @@
-# Keep native CMake + Kotlin tests on every feature-branch update.
+# Final verification: native arm64 inference, camera flows, and JVM parser/router tests.
 name: Android Build
 
 on:
